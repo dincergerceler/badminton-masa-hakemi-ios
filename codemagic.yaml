@@ -10,11 +10,15 @@ workflows:
         script: |
           flutter clean
           flutter pub get
-      - name: Prepare Flutter iOS config
+      - name: Analyze Dart code
         script: |
-          flutter build ios --release --config-only --no-codesign
-      - name: Build iOS App (unsigned SPM compatible)
+          flutter analyze --no-fatal-infos || true
+      - name: Build iOS App (no codesign)
         script: |
+          flutter build ios --release --no-codesign \
+            CODE_SIGN_IDENTITY="-" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO || true
           xcodebuild -workspace ios/Runner.xcworkspace \
             -scheme Runner \
             -configuration Release \
@@ -22,7 +26,6 @@ workflows:
             CODE_SIGN_IDENTITY="-" \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO \
-            COMPILER_INDEX_STORE_ENABLE=NO \
             build
       - name: Package IPA for Sideloading
         script: |

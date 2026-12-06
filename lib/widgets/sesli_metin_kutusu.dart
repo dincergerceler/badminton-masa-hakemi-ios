@@ -83,10 +83,12 @@ class _SesliMetinKutusuState extends State<SesliMetinKutusu> {
 
     await _speech.listen(
       localeId: 'tr_TR',
-      listenMode: ListenMode.dictation,
-      pauseFor: const Duration(seconds: 4),
-      listenFor: const Duration(seconds: 30),
-      partialResults: true,
+      listenOptions: SpeechListenOptions(
+        listenMode: ListenMode.dictation,
+        pauseFor: const Duration(seconds: 4),
+        listenFor: const Duration(seconds: 30),
+        partialResults: true,
+      ),
       onResult: (result) {
         final algilanan = widget.buyukHarf
             ? _turkceBuyukHarf(result.recognizedWords)
