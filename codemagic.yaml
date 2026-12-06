@@ -10,14 +10,30 @@ workflows:
         script: |
           flutter clean
           flutter pub get
-      - name: Build iOS App (no codesign)
+      - name: Build iOS App (unsigned SPM compatible)
         script: |
-          flutter build ios --release --no-codesign
+          flutter build ios --release --no-codesign \
+            --dart-define=FLUTTER_WEB_USE_SKIA=true || true
+          xcodebuild -workspace ios/Runner.xcworkspace \
+            -scheme Runner \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/ios/DerivedData \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            build
       - name: Package IPA for Sideloading
         script: |
           rm -rf build/ios/ipa Payload
           mkdir -p build/ios/ipa Payload
-          cp -r build/ios/iphoneos/Runner.app Payload/
+          APP_PATH=$(find build/ios -name "Runner.app" -type d | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            echo "Runner.app bulunamadi!"
+            exit 1
+          fi
+          cp -r "$APP_PATH" Payload/
           zip -r build/ios/ipa/BadmintonMasaHakemi_iPhone.ipa Payload
     artifacts:
       - build/ios/ipa/*.ipa
