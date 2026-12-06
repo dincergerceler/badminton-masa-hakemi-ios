@@ -1,0 +1,42 @@
+workflows:
+  ios-ipa-workflow:
+    name: iOS IPA Build (iPhone 12 Pro Max)
+    max_build_duration: 60
+    environment:
+      flutter: stable
+      xcode: latest
+    scripts:
+      - name: Clean and get Flutter packages
+        script: |
+          rm -rf ~/Library/Developer/Xcode/DerivedData/*
+          flutter clean
+          flutter pub get
+      - name: Build Flutter iOS Bundle
+        script: |
+          flutter build ios --release --no-codesign --verbose || true
+      - name: Finalize Unsigned Runner.app via Xcode
+        script: |
+          xcodebuild -workspace ios/Runner.xcworkspace \
+            -scheme Runner \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/ios/DerivedData \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+      - name: Package IPA for Sideloading
+        script: |
+          rm -rf build/ios/ipa Payload
+          mkdir -p build/ios/ipa Payload
+          APP_PATH=$(find build -name "Runner.app" -type d | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            echo "Runner.app bulunamadi!"
+            exit 1
+          fi
+          echo "Bulunan Runner.app: $APP_PATH"
+          cp -r "$APP_PATH" Payload/
+          zip -r build/ios/ipa/BadmintonMasaHakemi_iPhone.ipa Payload
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
