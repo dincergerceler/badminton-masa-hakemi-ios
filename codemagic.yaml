@@ -32,9 +32,9 @@ workflows:
           set +e
           flutter build ios --release --no-codesign -v 2>&1 | tee build.log
           BUILD_STATUS=${PIPESTATUS[0]}
-          echo "=== BUILD.LOG ICINDEKI ERROR SATIRLARI (ILK 50) ==="
-          grep -n "error:" build.log | head -50 || true
-          echo "==================================================="
+          echo "=== GERCEK HATA SATIRLARI (BUYUK/KUCUK HARF DUYARSIZ) ==="
+          grep -niE "error:|error \(xcode\)|failed|signing for|provisioning|development team|exception" build.log | tail -n 60 || true
+          echo "========================================================="
           exit $BUILD_STATUS
       - name: Package IPA for Sideloading
         script: |
