@@ -12,6 +12,9 @@ workflows:
           flutter config --no-enable-swift-package-manager
           flutter clean
           flutter pub get
+      - name: Install CocoaPods without code signing
+        script: |
+          cd ios && pod install --repo-update
       - name: Build iOS App (no codesign)
         script: |
           flutter build ios --release --no-codesign
