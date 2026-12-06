@@ -12,6 +12,19 @@ workflows:
           flutter config --no-enable-swift-package-manager
           flutter clean
           flutter pub get
+      - name: Disable Automatic Code Signing on Runner target
+        script: |
+          sed -i '' 's/CODE_SIGN_STYLE = Automatic;/CODE_SIGN_STYLE = Manual;/g' ios/Runner.xcodeproj/project.pbxproj
+          cat << 'EOF' >> ios/Flutter/Release.xcconfig
+
+          CODE_SIGNING_ALLOWED = NO
+          CODE_SIGNING_REQUIRED = NO
+          CODE_SIGN_IDENTITY =
+          EXPANDED_CODE_SIGN_IDENTITY =
+          CODE_SIGN_STYLE = Manual
+          DEVELOPMENT_TEAM =
+          PROVISIONING_PROFILE_SPECIFIER =
+          EOF
       - name: Install CocoaPods without code signing
         script: |
           cd ios && pod install --repo-update
