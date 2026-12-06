@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 import 'badminton_core.dart';
 
 /// iOS'ta kelimelerin ilk harfini buyuk (Title Case - Turkce uyumlu) yapar;
-/// Windows/masOS/Android gibi diger platformlarda orijinal TAM BUYUK HARF davranisini korur.
+/// Windows/macOS/Android gibi diger platformlarda orijinal TAM BUYUK HARF davranisini korur.
 String formatTextForPlatform(String text) {
   if (!Platform.isIOS) {
     return trUpper(text);
@@ -96,28 +96,39 @@ String _toLowerChar(String ch) {
   }
 }
 
-/// iOS'ta kelimelerin ilk harfini buyuk harfe cevirir; diger platformlarda
-/// mevcut TAM BUYUK HARF kuralini aynen korur.
-/// iOS sesli dikte sirasinda aktif birlestirme (composing) bitene kadar metni kesmez.
+/// iOS'ta sesli dikte (composing) sirasinda metne mudahale etmeyip
+/// konusma bitip birlestirme tamamlandiktan sonra kelimelerin ilk harfini buyutur.
+/// Windows/diger platformlarda TAM BUYUK HARF kuralini korur.
 class TrUpperCaseFormatter extends TextInputFormatter {
   @override
   TextEditingValue formatEditUpdate(
     TextEditingValue oldValue,
     TextEditingValue newValue,
   ) {
-    if (Platform.isIOS &&
-        newValue.composing.isValid &&
-        !newValue.composing.isCollapsed) {
-      return newValue;
+    if (Platform.isIOS) {
+      // iOS sesli dikte veya tahmini yazim sirasinda composing aktifken
+      // metne dokunmak dikte motorunu durdurabildigi icin oldugu gibi birakir.
+      if (newValue.composing.isValid && !newValue.composing.isCollapsed) {
+        return newValue;
+      }
+      // Dikte bittiginde metin degismisse kelimelerin ilk harfini buyut
+      final titled = formatTextForPlatform(newValue.text);
+      if (titled == newValue.text) {
+        return newValue;
+      }
+      return TextEditingValue(
+        text: titled,
+        selection: newValue.selection,
+        composing: TextRange.empty,
+      );
     }
 
-    final formatted = formatTextForPlatform(newValue.text);
-    if (formatted == newValue.text) return newValue;
-
+    final upper = trUpper(newValue.text);
+    if (upper == newValue.text) return newValue;
     return newValue.copyWith(
-      text: formatted,
+      text: upper,
       selection: newValue.selection,
-      composing: Platform.isIOS ? newValue.composing : TextRange.empty,
+      composing: TextRange.empty,
     );
   }
 }
