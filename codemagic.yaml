@@ -5,37 +5,14 @@ workflows:
     environment:
       flutter: stable
       xcode: latest
-      cocoapods: default
     scripts:
-      - name: Disable Swift Package Manager and get packages
+      - name: Clean and get Flutter packages
         script: |
-          flutter --version
-          flutter config --no-enable-swift-package-manager
           flutter clean
           flutter pub get
-      - name: Update Bundle ID (lowercase) and disable signing
-        script: |
-          sed -i '' 's/com\.example\.badmintonMasaHakemi/com.dincergerceler.badmintonmasahakemi/g' ios/Runner.xcodeproj/project.pbxproj
-          cat << 'EOF' >> ios/Flutter/Release.xcconfig
-
-          CODE_SIGNING_ALLOWED = NO
-          CODE_SIGNING_REQUIRED = NO
-          PROVISIONING_PROFILE_REQUIRED = NO
-          CODE_SIGN_IDENTITY =
-          EXPANDED_CODE_SIGN_IDENTITY =
-          EOF
-      - name: Install CocoaPods without code signing
-        script: |
-          cd ios && pod install --repo-update
       - name: Build iOS App (no codesign)
         script: |
-          set +e
-          flutter build ios --release --no-codesign -v 2>&1 | tee build.log
-          BUILD_STATUS=${PIPESTATUS[0]}
-          echo "=== GERCEK HATA SATIRLARI (BUYUK/KUCUK HARF DUYARSIZ) ==="
-          grep -niE "error:|error \(xcode\)|failed|signing for|provisioning|development team|exception" build.log | tail -n 60 || true
-          echo "========================================================="
-          exit $BUILD_STATUS
+          flutter build ios --release --no-codesign
       - name: Package IPA for Sideloading
         script: |
           rm -rf build/ios/ipa Payload
@@ -44,5 +21,4 @@ workflows:
           zip -r build/ios/ipa/BadmintonMasaHakemi_iPhone.ipa Payload
     artifacts:
       - build/ios/ipa/*.ipa
-      - build.log
       - /tmp/xcodebuild_logs/*.log
