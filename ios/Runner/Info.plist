@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Badminton Hakem</string>
+	<string>Badminton Masa Hakemi</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -23,14 +23,6 @@
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
-	<true/>
-	<key>NSMicrophoneUsageDescription</key>
-	<string>Turnuva, sporcu ve hakem bilgilerini sesli olarak girebilmeniz için mikrofon erişimi gereklidir.</string>
-	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Söylediğiniz turnuva, sporcu ve hakem adlarının metne dönüştürülmesi için ses tanıma izni gereklidir.</string>
-	<key>LSSupportsOpeningDocumentsInPlace</key>
-	<true/>
-	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
@@ -53,5 +45,9 @@
 	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Turnuva, sporcu ve hakem bilgilerini sesli olarak girebilmeniz için mikrofon erişimi gereklidir.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Söylediğiniz turnuva, sporcu ve hakem adlarının metne dönüştürülmesi için ses tanıma izni gereklidir.</string>
 </dict>
 </plist>
