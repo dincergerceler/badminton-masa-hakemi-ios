@@ -9,28 +9,33 @@ workflows:
     scripts:
       - name: Disable Swift Package Manager and get packages
         script: |
+          flutter --version
           flutter config --no-enable-swift-package-manager
           flutter clean
           flutter pub get
-      - name: Disable Automatic Code Signing on Runner target
+      - name: Update Bundle ID (lowercase) and disable signing
         script: |
-          sed -i '' 's/CODE_SIGN_STYLE = Automatic;/CODE_SIGN_STYLE = Manual;/g' ios/Runner.xcodeproj/project.pbxproj
+          sed -i '' 's/com\.example\.badmintonMasaHakemi/com.dincergerceler.badmintonmasahakemi/g' ios/Runner.xcodeproj/project.pbxproj
           cat << 'EOF' >> ios/Flutter/Release.xcconfig
 
           CODE_SIGNING_ALLOWED = NO
           CODE_SIGNING_REQUIRED = NO
+          PROVISIONING_PROFILE_REQUIRED = NO
           CODE_SIGN_IDENTITY =
           EXPANDED_CODE_SIGN_IDENTITY =
-          CODE_SIGN_STYLE = Manual
-          DEVELOPMENT_TEAM =
-          PROVISIONING_PROFILE_SPECIFIER =
           EOF
       - name: Install CocoaPods without code signing
         script: |
           cd ios && pod install --repo-update
       - name: Build iOS App (no codesign)
         script: |
-          flutter build ios --release --no-codesign
+          set +e
+          flutter build ios --release --no-codesign -v 2>&1 | tee build.log
+          BUILD_STATUS=${PIPESTATUS[0]}
+          echo "=== BUILD.LOG ICINDEKI ERROR SATIRLARI (ILK 50) ==="
+          grep -n "error:" build.log | head -50 || true
+          echo "==================================================="
+          exit $BUILD_STATUS
       - name: Package IPA for Sideloading
         script: |
           rm -rf build/ios/ipa Payload
@@ -39,4 +44,5 @@ workflows:
           zip -r build/ios/ipa/BadmintonMasaHakemi_iPhone.ipa Payload
     artifacts:
       - build/ios/ipa/*.ipa
+      - build.log
       - /tmp/xcodebuild_logs/*.log
