@@ -1,20 +1,18 @@
 name: badminton_masa_hakemi
-description: Turkiye Badminton Federasyonu Masa Hakemi ve Turnuva Yonetim Uygulamasi (Windows, Android, iOS).
+description: Badminton Masa Hakemi ve Turnuva Yönetim Uygulaması
 publish_to: 'none'
 version: 2.0.0+1
 
 environment:
-  sdk: '>=3.3.0 <4.0.0'
+  sdk: '>=3.0.0 <4.0.0'
 
 dependencies:
   flutter:
     sdk: flutter
   cupertino_icons: ^1.0.8
-  path_provider: ^2.1.4
-  file_picker: ^8.1.2
-  pdf: ^3.11.1
-  printing: ^5.13.4
-  share_plus: ^10.1.2
+  file_picker: ^8.0.0
+  share_plus: ^10.0.0
+  speech_to_text: ^7.0.0
 
 dev_dependencies:
   flutter_test:
@@ -25,14 +23,10 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - assets/images/tbf_logo.png
+    - assets/images/
+
 flutter_launcher_icons:
   android: false
   ios: true
   image_path: "assets/images/app_icon.png"
   remove_alpha_ios: true
-  SesliMetinKutusu(
-  controller: _ilgiliController,
-  labelText: 'Turnuva / Şehir Adı',
-  buyukHarf: true,
-)

@@ -2,14 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
-/// iOS klavye diktesi ("Bursa" -> "Bu") kesilme sorununu tamamen aşan,
-/// kutunun sağında doğrudan mikrofon butonu bulunan hazır metin alanı.
-///
-/// Özellikler:
-/// 1) Mikrofon butonuna basıldığında doğrudan iOS Speech Framework üzerinden
-///    Türkçe ('tr_TR') dinler; cümle bitene kadar kesilmez ve kutuya yazar.
-/// 2) Klavye diktesi kullanıldığında da composing (kelime tahmini) sırasında
-///    imleç ve metin bozulmasını engeller.
 class SesliMetinKutusu extends StatefulWidget {
   final TextEditingController controller;
   final String? labelText;
@@ -84,7 +76,6 @@ class _SesliMetinKutusuState extends State<SesliMetinKutusu> {
     }
     if (!_speechHazir) return;
 
-    // Klavye diktesiyle çakışmaması için önce klavyeyi kapat
     _focusNode.unfocus();
     _baslangicMetni = widget.controller.text.trim();
 
@@ -165,7 +156,6 @@ class _TurkceBuyukHarfFormatter extends TextInputFormatter {
     TextEditingValue oldValue,
     TextEditingValue newValue,
   ) {
-    // iOS klavye diktesi kelimeyi henüz tamamlıyorken (composing aktifken) müdahale etme
     if (newValue.composing.isValid && !newValue.composing.isCollapsed) {
       return newValue;
     }
