@@ -91,7 +91,7 @@ class _InfoTabState extends State<InfoTab> {
         'bashakem': trUpper(_bashakemCtrl.text.trim()),
       };
 
-  void _syncToModelLive() {
+  void _syncToModelWithoutRebuild() {
     final shared = _currentSharedInfoMap();
     widget.tournament.info.addAll(shared);
     if (widget.allTournaments != null) {
@@ -99,6 +99,10 @@ class _InfoTabState extends State<InfoTab> {
         item.info.addAll(shared);
       }
     }
+  }
+
+  void _syncToModelLive() {
+    _syncToModelWithoutRebuild();
     widget.onChanged();
   }
 
@@ -693,14 +697,14 @@ class _InfoTabState extends State<InfoTab> {
                 TextField(
                   inputFormatters: [TrUpperCaseFormatter()],
                   controller: _kapsamCtrl,
-                  onChanged: (_) => _syncToModelLive(),
+                  onChanged: (_) => _syncToModelWithoutRebuild(),
                   decoration: const InputDecoration(labelText: 'Federasyon / Kapsam'),
                 ),
                 const SizedBox(height: 10),
                 TextField(
                   inputFormatters: [TrUpperCaseFormatter()],
                   controller: _adCtrl,
-                  onChanged: (_) => _syncToModelLive(),
+                  onChanged: (_) => _syncToModelWithoutRebuild(),
                   decoration: const InputDecoration(labelText: 'Turnuva Adı'),
                 ),
                 const SizedBox(height: 10),
@@ -728,7 +732,7 @@ class _InfoTabState extends State<InfoTab> {
                   TextField(
                     inputFormatters: [TrUpperCaseFormatter()],
                     controller: _bashakemCtrl,
-                    onChanged: (_) => _syncToModelLive(),
+                    onChanged: (_) => _syncToModelWithoutRebuild(),
                     decoration: const InputDecoration(labelText: 'Başhakem'),
                   ),
                 ] else
@@ -760,7 +764,7 @@ class _InfoTabState extends State<InfoTab> {
                         child: TextField(
                           inputFormatters: [TrUpperCaseFormatter()],
                           controller: _bashakemCtrl,
-                          onChanged: (_) => _syncToModelLive(),
+                          onChanged: (_) => _syncToModelWithoutRebuild(),
                           decoration: const InputDecoration(labelText: 'Başhakem'),
                         ),
                       ),
@@ -770,7 +774,7 @@ class _InfoTabState extends State<InfoTab> {
                 TextField(
                   inputFormatters: [TrUpperCaseFormatter()],
                   controller: _yerCtrl,
-                  onChanged: (_) => _syncToModelLive(),
+                  onChanged: (_) => _syncToModelWithoutRebuild(),
                   decoration: const InputDecoration(labelText: 'Spor Salonu / Yer'),
                 ),
                 const SizedBox(height: 14),

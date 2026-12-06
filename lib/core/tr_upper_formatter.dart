@@ -2,7 +2,8 @@ import 'package:flutter/services.dart';
 import 'badminton_core.dart';
 
 /// Tum metin kutularinda yazilanlari Turkce kurallarina gore BUYUK HARFE cevirir (i -> İ, ı -> I).
-/// iOS sesli dikte (composing) sirasinda metni kesmemek icin aktif birlestirme bitene kadar bekler.
+/// iOS sesli dikte (composing) sirasinda kelime veya ad-soyad bitmeden kesilmesini onlemek
+/// icin aktif birlestirme bitene kadar metne mudahale etmez.
 class TrUpperCaseFormatter extends TextInputFormatter {
   @override
   TextEditingValue formatEditUpdate(
