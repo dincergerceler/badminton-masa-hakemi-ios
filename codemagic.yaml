@@ -5,9 +5,11 @@ workflows:
     environment:
       flutter: stable
       xcode: latest
+      cocoapods: default
     scripts:
-      - name: Clean and get Flutter packages
+      - name: Disable Swift Package Manager and get packages
         script: |
+          flutter config --no-enable-swift-package-manager
           flutter clean
           flutter pub get
       - name: Build iOS App (no codesign)
