@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import '../../core/badminton_core.dart';
 import '../../core/school_sports_mode.dart';
@@ -61,13 +62,21 @@ class _InfoTabState extends State<InfoTab> {
     }
   }
 
+  String _applyFieldCasing(String raw) {
+    return Platform.isIOS
+        ? formatTextForPlatform(raw.trim())
+        : trUpper(raw.trim());
+  }
+
   void _syncFromModel() {
     const defaultKapsam = 'TÜRKİYE BADMİNTON FEDERASYONU';
     final i = widget.tournament.info;
     if ((i['kapsam'] ?? '').trim().isEmpty) {
       i['kapsam'] = defaultKapsam;
     }
-    _kapsamCtrl.text = i['kapsam'] ?? defaultKapsam;
+    _kapsamCtrl.text = Platform.isIOS
+        ? formatTextForPlatform(i['kapsam'] ?? defaultKapsam)
+        : (i['kapsam'] ?? defaultKapsam);
 
     final defaultAd = widget.mode.defaultTournamentName;
     final currentAd = (i['ad'] ?? '').trim();
@@ -77,18 +86,24 @@ class _InfoTabState extends State<InfoTab> {
                 currentAd == 'OKUL SPORLARI LİGİ'))) {
       i['ad'] = defaultAd;
     }
-    _adCtrl.text = i['ad'] ?? '';
+    _adCtrl.text = Platform.isIOS
+        ? formatTextForPlatform(i['ad'] ?? '')
+        : (i['ad'] ?? '');
     _tarihCtrl.text = i['tarih'] ?? '';
-    _yerCtrl.text = i['yer'] ?? '';
-    _bashakemCtrl.text = i['bashakem'] ?? '';
+    _yerCtrl.text = Platform.isIOS
+        ? formatTextForPlatform(i['yer'] ?? '')
+        : (i['yer'] ?? '');
+    _bashakemCtrl.text = Platform.isIOS
+        ? formatTextForPlatform(i['bashakem'] ?? '')
+        : (i['bashakem'] ?? '');
   }
 
   Map<String, String> _currentSharedInfoMap() => {
-        'kapsam': trUpper(_kapsamCtrl.text.trim()),
-        'ad': trUpper(_adCtrl.text.trim()),
+        'kapsam': _applyFieldCasing(_kapsamCtrl.text),
+        'ad': _applyFieldCasing(_adCtrl.text),
         'tarih': trUpper(_tarihCtrl.text.trim()),
-        'yer': trUpper(_yerCtrl.text.trim()),
-        'bashakem': trUpper(_bashakemCtrl.text.trim()),
+        'yer': _applyFieldCasing(_yerCtrl.text),
+        'bashakem': _applyFieldCasing(_bashakemCtrl.text),
       };
 
   void _syncToModelWithoutRebuild() {
@@ -157,13 +172,13 @@ class _InfoTabState extends State<InfoTab> {
 
     final sampleInfo = widget.tournament.info;
     final kurumCtrl = TextEditingController(
-      text: 'BURSA GENÇLİK VE SPOR İL MÜDÜRLÜĞÜNE',
+      text: _applyFieldCasing('BURSA GENÇLİK VE SPOR İL MÜDÜRLÜĞÜNE'),
     );
     final girisCtrl = TextEditingController(
-      text: PdfService.buildOfficialIntroSentence(sampleInfo),
+      text: _applyFieldCasing(PdfService.buildOfficialIntroSentence(sampleInfo)),
     );
     final bashakemCtrl = TextEditingController(
-      text: (sampleInfo['bashakem'] ?? '').trim(),
+      text: _applyFieldCasing((sampleInfo['bashakem'] ?? '').trim()),
     );
 
     final Map<String, List<List<String>>> working = {
@@ -210,9 +225,9 @@ class _InfoTabState extends State<InfoTab> {
                               TextButton.icon(
                                 onPressed: () {
                                   setDlg(() {
-                                    kurumCtrl.text = 'BURSA GENÇLİK VE SPOR İL MÜDÜRLÜĞÜNE';
-                                    girisCtrl.text = PdfService.buildOfficialIntroSentence(sampleInfo);
-                                    bashakemCtrl.text = (sampleInfo['bashakem'] ?? '').trim();
+                                    kurumCtrl.text = _applyFieldCasing('BURSA GENÇLİK VE SPOR İL MÜDÜRLÜĞÜNE');
+                                    girisCtrl.text = _applyFieldCasing(PdfService.buildOfficialIntroSentence(sampleInfo));
+                                    bashakemCtrl.text = _applyFieldCasing((sampleInfo['bashakem'] ?? '').trim());
                                   });
                                 },
                                 icon: const Icon(Icons.auto_fix_high, size: 16),
@@ -314,7 +329,7 @@ class _InfoTabState extends State<InfoTab> {
                                           labelText: 'Sıra',
                                           isDense: true,
                                         ),
-                                        onChanged: (v) => working[cat]![i][0] = trUpper(v),
+                                        onChanged: (v) => working[cat]![i][0] = _applyFieldCasing(v),
                                       ),
                                     ),
                                     const SizedBox(width: 6),
@@ -326,7 +341,7 @@ class _InfoTabState extends State<InfoTab> {
                                           labelText: widget.mode.isTeamMode ? 'Okul / Takım' : 'Sporcu / Kulüp',
                                           isDense: true,
                                         ),
-                                        onChanged: (v) => working[cat]![i][1] = trUpper(v),
+                                        onChanged: (v) => working[cat]![i][1] = _applyFieldCasing(v),
                                       ),
                                     ),
                                     IconButton(
@@ -355,9 +370,9 @@ class _InfoTabState extends State<InfoTab> {
               FilledButton.icon(
                 onPressed: () {
                   final customHeader = {
-                    'kapsam': trUpper(kurumCtrl.text.trim()),
+                    'kapsam': _applyFieldCasing(kurumCtrl.text),
                     'giris': girisCtrl.text.trim(),
-                    'bashakem': trUpper(bashakemCtrl.text.trim()),
+                    'bashakem': _applyFieldCasing(bashakemCtrl.text),
                   };
                   Navigator.pop(ctx);
                   PdfService.previewAllResults(
