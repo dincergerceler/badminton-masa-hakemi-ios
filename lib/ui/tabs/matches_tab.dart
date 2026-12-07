@@ -3,6 +3,8 @@ import '../../core/tr_upper_formatter.dart';
 import '../../core/badminton_core.dart';
 import '../../core/school_sports_mode.dart';
 import '../../core/team_match_model.dart';
+import '../theme.dart';
+import '../ui_template_shell.dart';
 import '../../core/pdf_service.dart';
 
 class MatchesTab extends StatefulWidget {
@@ -22,7 +24,7 @@ class MatchesTab extends StatefulWidget {
 }
 
 class _MatchesTabState extends State<MatchesTab> {
-  String _filter = 'ALL';
+  String _filter = 'ALL'; // ALL, G, KO, PENDING
   final Set<int> _selectedMatchNos = <int>{};
   bool _selectionMode = false;
 
@@ -95,7 +97,6 @@ class _MatchesTabState extends State<MatchesTab> {
 
   bool get _isSchoolMode => widget.mode.isTeamMode;
   String get _storeCat => widget.mode.storeKey(widget.tournament.category);
-
   int _displayMatchNoForSection(String secKey, MatchDef m, List<MatchDef> secMatches) {
     if (!_isSchoolMode) return m.no;
     if (secKey.startsWith('G_')) {
@@ -108,6 +109,12 @@ class _MatchesTabState extends State<MatchesTab> {
     final idx = secMatches.indexWhere((item) => item.no == m.no);
     return idx >= 0 ? idx + 1 : m.no;
   }
+
+  String _sheetStorageKeyForSection(String secKey, MatchDef m, List<MatchDef> secMatches) {
+    final dispNo = _displayMatchNoForSection(secKey, m, secMatches);
+    return _isSchoolMode ? '${m.grup.isNotEmpty ? m.grup : m.stage}_$dispNo' : '${m.no}';
+  }
+
 
   int _schoolGroupMatchIndex(MatchDef m) {
     if (m.stage != 'G' || m.grup.isEmpty) return m.no;
@@ -160,81 +167,69 @@ class _MatchesTabState extends State<MatchesTab> {
       builder: (ctx) => StatefulBuilder(
         builder: (innerCtx, setDlg) {
           final warnings = draft.allRosterWarnings();
-          final mq = MediaQuery.of(innerCtx);
-          final isMobile = mq.size.width < 720;
-          final dlgW = (mq.size.width - (isMobile ? 20 : 40)).clamp(300.0, 1020.0);
-          final dlgH = (mq.size.height - (isMobile ? 160 : 180)).clamp(320.0, 590.0);
 
           return AlertDialog(
-            insetPadding: EdgeInsets.symmetric(horizontal: isMobile ? 10 : 20, vertical: 14),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-            titlePadding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-            contentPadding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
             title: Row(
               children: [
                 const Icon(Icons.swap_horiz_rounded, color: Color(0xFF00ACC1)),
-                const SizedBox(width: 8),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     'Eşleştirme • Maç #${sheet.matchNo}',
-                    style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.bold),
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                   ),
                 ),
               ],
             ),
             content: SizedBox(
-              width: dlgW,
-              height: dlgH,
+              width: 1020,
+              height: 590,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (!isMobile)
-                    Row(
-                      children: [
-                        const SizedBox(width: 98),
-                        Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.only(left: 14, right: 14, bottom: 8),
-                            child: Text(
-                              draft.teamA,
-                              textAlign: TextAlign.center,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
+                  // Kutularin disinda en ustte iki okulun ismi (sporcu sutunlarina ortalanmis, buyuk ve kalin)
+                  Row(
+                    children: [
+                      const SizedBox(width: 98),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.only(left: 14, right: 14, bottom: 8),
+                          child: Text(
+                            draft.teamA,
+                            textAlign: TextAlign.center,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w900,
+                              fontSize: 16.5,
                             ),
                           ),
                         ),
-                        const SizedBox(width: 36),
-                        Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.only(left: 14, right: 14, bottom: 8),
-                            child: Text(
-                              draft.teamB,
-                              textAlign: TextAlign.center,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                      ],
-                    )
-                  else
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 6),
-                      child: Text(
-                        '${draft.teamA}  VS  ${draft.teamB}',
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13),
                       ),
-                    ),
+                      const SizedBox(width: 36),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.only(left: 14, right: 14, bottom: 8),
+                          child: Text(
+                            draft.teamB,
+                            textAlign: TextAlign.center,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w900,
+                              fontSize: 16.5,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                    ],
+                  ),
                   if (warnings.isNotEmpty) ...[
                     Container(
                       margin: const EdgeInsets.only(bottom: 8),
-                      padding: const EdgeInsets.all(8),
+                      padding: const EdgeInsets.all(9),
                       decoration: BoxDecoration(
                         color: Colors.red.withOpacity(0.12),
                         borderRadius: BorderRadius.circular(10),
@@ -243,7 +238,7 @@ class _MatchesTabState extends State<MatchesTab> {
                       child: Text(
                         warnings.first,
                         style: TextStyle(
-                          fontSize: 11.5,
+                          fontSize: 12,
                           fontWeight: FontWeight.w700,
                           color: Colors.red.shade900,
                         ),
@@ -253,12 +248,11 @@ class _MatchesTabState extends State<MatchesTab> {
                   Expanded(
                     child: ListView.separated(
                       itemCount: draft.subMatches.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 8),
+                      separatorBuilder: (_, __) => const SizedBox(height: 10),
                       itemBuilder: (listCtx, idx) => _buildCompactPairingRow(
                         context: listCtx,
                         draft: draft,
                         entry: draft.subMatches[idx],
-                        isMobile: isMobile,
                         onUpdated: () => setDlg(() {}),
                       ),
                     ),
@@ -266,63 +260,55 @@ class _MatchesTabState extends State<MatchesTab> {
                 ],
               ),
             ),
-            actionsPadding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
             actions: [
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                alignment: WrapAlignment.end,
-                children: [
-                  FilledButton.tonalIcon(
-                    onPressed: () => PdfService.previewSchoolTeamFixtureSheet(context, t, draft),
-                    icon: const Icon(Icons.print_rounded, size: 17),
-                    label: const Text('Takım Fikstürü'),
-                  ),
-                  FilledButton.tonalIcon(
-                    onPressed: () {
-                      final currentWarnings = draft.allRosterWarnings();
-                      if (currentWarnings.isNotEmpty) {
-                        setDlg(() {});
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            backgroundColor: Colors.red.shade800,
-                            content: Text(currentWarnings.first),
-                          ),
-                        );
-                        return;
-                      }
-                      TeamMatchStore.saveSheet(_storeCat, m.no, draft);
-                      PdfService.previewSchoolFiveMatchSheets(context, t, draft);
-                    },
-                    icon: const Icon(Icons.print_rounded, size: 17),
-                    label: const Text('Maç Kağıtları'),
-                  ),
-                  TextButton(
-                    onPressed: () => Navigator.pop(ctx),
-                    child: const Text('İptal'),
-                  ),
-                  FilledButton.icon(
-                    onPressed: () {
-                      final currentWarnings = draft.allRosterWarnings();
-                      if (currentWarnings.isNotEmpty) {
-                        setDlg(() {});
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            backgroundColor: Colors.red.shade800,
-                            content: Text(currentWarnings.first),
-                          ),
-                        );
-                        return;
-                      }
-                      TeamMatchStore.saveSheet(_storeCat, m.no, draft);
-                      widget.onChanged();
-                      setState(() {});
-                      Navigator.pop(ctx);
-                    },
-                    icon: const Icon(Icons.check, size: 17),
-                    label: const Text('Kaydet'),
-                  ),
-                ],
+              FilledButton.tonalIcon(
+                onPressed: () => PdfService.previewSchoolTeamFixtureSheet(context, t, draft),
+                icon: const Icon(Icons.print_rounded, size: 18),
+                label: const Text('Takım Fikstürü'),
+              ),
+              FilledButton.tonalIcon(
+                onPressed: () {
+                  final currentWarnings = draft.allRosterWarnings();
+                  if (currentWarnings.isNotEmpty) {
+                    setDlg(() {});
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        backgroundColor: Colors.red.shade800,
+                        content: Text(currentWarnings.first),
+                      ),
+                    );
+                    return;
+                  }
+                  TeamMatchStore.saveSheet(_storeCat, m.no, draft);
+                  PdfService.previewSchoolFiveMatchSheets(context, t, draft);
+                },
+                icon: const Icon(Icons.print_rounded, size: 18),
+                label: const Text('Maç Kağıtları'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('İptal'),
+              ),
+              FilledButton.icon(
+                onPressed: () {
+                  final currentWarnings = draft.allRosterWarnings();
+                  if (currentWarnings.isNotEmpty) {
+                    setDlg(() {});
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        backgroundColor: Colors.red.shade800,
+                        content: Text(currentWarnings.first),
+                      ),
+                    );
+                    return;
+                  }
+                  TeamMatchStore.saveSheet(_storeCat, m.no, draft);
+                  widget.onChanged();
+                  setState(() {});
+                  Navigator.pop(ctx);
+                },
+                icon: const Icon(Icons.check),
+                label: const Text('Kaydet'),
               ),
             ],
           );
@@ -354,14 +340,13 @@ class _MatchesTabState extends State<MatchesTab> {
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         title: Text(
           clubName.trim().isEmpty ? 'Sporcu Seç' : '$clubName — Sporcular',
-          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+          style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.bold),
         ),
         content: SizedBox(
-          width: (MediaQuery.of(ctx).size.width - 32).clamp(280.0, 420.0),
+          width: 420,
           child: uniquePlayers.isEmpty
               ? const Padding(
                   padding: EdgeInsets.symmetric(vertical: 12),
@@ -425,7 +410,6 @@ class _MatchesTabState extends State<MatchesTab> {
     required List<String> rosterOptions,
     required String value,
     required ValueChanged<String> onChanged,
-    String? hintLabel,
   }) {
     final cleanVal = trUpper(value.trim());
 
@@ -436,46 +420,40 @@ class _MatchesTabState extends State<MatchesTab> {
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
         onTap: () => _pickPlayerFromClubDialog(
-          context: context,
-          clubName: clubName,
-          rosterOptions: rosterOptions,
-          currentValue: cleanVal,
-          onSelected: onChanged,
-        ),
-        child: Container(
-          height: 38,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          alignment: Alignment.centerLeft,
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surfaceContainerHighest.withOpacity(0.45),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: cleanVal.isNotEmpty
-                  ? const Color(0xFF00ACC1)
-                  : Theme.of(context).colorScheme.outlineVariant,
-              width: cleanVal.isNotEmpty ? 1.4 : 1,
-            ),
+        context: context,
+        clubName: clubName,
+        rosterOptions: rosterOptions,
+        currentValue: cleanVal,
+        onSelected: onChanged,
+      ),
+      child: Container(
+        height: 40,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        alignment: Alignment.centerLeft,
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surfaceContainerHighest.withOpacity(0.45),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: cleanVal.isNotEmpty
+                ? const Color(0xFF00ACC1)
+                : Theme.of(context).colorScheme.outlineVariant,
+            width: cleanVal.isNotEmpty ? 1.4 : 1,
           ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  cleanVal.isNotEmpty ? cleanVal : (hintLabel ?? 'Sporcu Seç'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontWeight: cleanVal.isNotEmpty ? FontWeight.w700 : FontWeight.w500,
-                    fontSize: 12.5,
-                    color: cleanVal.isNotEmpty
-                        ? null
-                        : Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                cleanVal,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
               ),
-              const Icon(Icons.arrow_drop_down_rounded, size: 20),
-            ],
-          ),
+            ),
+            const Icon(Icons.arrow_drop_down_rounded, size: 20),
+          ],
         ),
+      ),
       ),
     );
   }
@@ -484,7 +462,6 @@ class _MatchesTabState extends State<MatchesTab> {
     required BuildContext context,
     required TeamMatchSheet draft,
     required TeamSubMatchEntry entry,
-    required bool isMobile,
     required VoidCallback onUpdated,
   }) {
     final isDoubles = entry.isDoubles;
@@ -503,86 +480,6 @@ class _MatchesTabState extends State<MatchesTab> {
         if (isDoubles && b2.trim().isNotEmpty) trUpper(b2.trim()),
       ];
       onUpdated();
-    }
-
-    if (isMobile) {
-      return Container(
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surfaceContainerHighest.withOpacity(0.32),
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              entry.slot,
-              style: const TextStyle(
-                fontWeight: FontWeight.w900,
-                fontSize: 13,
-                color: Color(0xFF00838F),
-              ),
-            ),
-            const SizedBox(height: 6),
-            _buildEmptySlotBox(
-              context: context,
-              clubName: draft.teamA,
-              rosterOptions: draft.rosterA,
-              value: a1,
-              hintLabel: '${draft.teamA} (1)',
-              onChanged: (v) {
-                a1 = v;
-                commitPlayers();
-              },
-            ),
-            if (isDoubles) ...[
-              const SizedBox(height: 5),
-              _buildEmptySlotBox(
-                context: context,
-                clubName: draft.teamA,
-                rosterOptions: draft.rosterA,
-                value: a2,
-                hintLabel: '${draft.teamA} (2)',
-                onChanged: (v) {
-                  a2 = v;
-                  commitPlayers();
-                },
-              ),
-            ],
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 4),
-              child: Center(
-                child: Text('VS', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 11)),
-              ),
-            ),
-            _buildEmptySlotBox(
-              context: context,
-              clubName: draft.teamB,
-              rosterOptions: draft.rosterB,
-              value: b1,
-              hintLabel: '${draft.teamB} (1)',
-              onChanged: (v) {
-                b1 = v;
-                commitPlayers();
-              },
-            ),
-            if (isDoubles) ...[
-              const SizedBox(height: 5),
-              _buildEmptySlotBox(
-                context: context,
-                clubName: draft.teamB,
-                rosterOptions: draft.rosterB,
-                value: b2,
-                hintLabel: '${draft.teamB} (2)',
-                onChanged: (v) {
-                  b2 = v;
-                  commitPlayers();
-                },
-              ),
-            ],
-          ],
-        ),
-      );
     }
 
     return Container(
@@ -707,6 +604,10 @@ class _MatchesTabState extends State<MatchesTab> {
 
     final int targetPts = (t.info['okul_set_sayisi'] ?? widget.mode.defaultSetPoints).trim() == '21' ? 21 : 15;
 
+    bool setDoneTarget(int a, int b) {
+      return TeamSubMatchEntry.schoolSetFinished(a, b, targetPoints: targetPts);
+    }
+
     String? subWinnerTarget(List<List<int>> sets) {
       return TeamSubMatchEntry.schoolSubMatchWinner(sets, targetPoints: targetPts);
     }
@@ -748,32 +649,28 @@ class _MatchesTabState extends State<MatchesTab> {
           final wB = schoolWinsSide(draft, 'B');
           final decidedW = wA >= 3 ? 'A' : (wB >= 3 ? 'B' : null);
           final overallW = teamOverallWinner(draft);
-          final mq = MediaQuery.of(innerCtx);
-          final isMobile = mq.size.width < 760;
-          final dlgW = (mq.size.width - (isMobile ? 16 : 40)).clamp(300.0, 1040.0);
-          final dlgH = (mq.size.height - (isMobile ? 150 : 160)).clamp(360.0, 670.0);
 
           return AlertDialog(
-            insetPadding: EdgeInsets.symmetric(horizontal: isMobile ? 8 : 20, vertical: 12),
+            insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-            titlePadding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
-            contentPadding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+            titlePadding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
+            contentPadding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
             title: Row(
               children: [
                 const Icon(Icons.scoreboard_rounded, color: Color(0xFF00ACC1)),
-                const SizedBox(width: 8),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'Skor • Maç #${draft.matchNo}',
-                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                    'Skor Girişi • Maç #${draft.matchNo} (${draft.teamA} — ${draft.teamB})',
+                    style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.bold),
                   ),
                 ),
                 Chip(label: Text('$wA - $wB')),
               ],
             ),
             content: SizedBox(
-              width: dlgW,
-              height: dlgH,
+              width: 1040,
+              height: 670,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -787,14 +684,14 @@ class _MatchesTabState extends State<MatchesTab> {
                         draft: draft,
                         entry: draft.subMatches[idx],
                         ctrls: rowControllers[idx],
-                        isMobile: isMobile,
                         onUpdated: () => setDlg(() {}),
                       ),
                     ),
                   ),
                   const SizedBox(height: 8),
+                  // Canli guncellenen Puan Durumu & Averaj Paneli
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                     decoration: BoxDecoration(
                       color: const Color(0xFF00ACC1).withOpacity(0.09),
                       borderRadius: BorderRadius.circular(14),
@@ -807,28 +704,25 @@ class _MatchesTabState extends State<MatchesTab> {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             const Text(
-                              'GÜNCEL PUAN & AVERAJ',
-                              style: TextStyle(fontWeight: FontWeight.w900, fontSize: 11.5),
+                              'GÜNCEL PUAN DURUMU & AVERAJ',
+                              style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12.5),
                             ),
                             if (decidedW != null)
-                              Flexible(
-                                child: Text(
-                                  '${decidedW == 'A' ? draft.teamA : draft.teamB} Kazandı',
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 11,
-                                    color: Colors.teal.shade800,
-                                  ),
+                              Text(
+                                '3 Alt Maç Tamamlandı: ${decidedW == 'A' ? draft.teamA : draft.teamB} Kazandı',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 11.5,
+                                  color: Colors.teal.shade800,
                                 ),
                               ),
                           ],
                         ),
                         const SizedBox(height: 6),
-                        if (isMobile)
-                          Column(
-                            children: [
-                              _buildLiveTeamStandingTile(
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _buildLiveTeamStandingTile(
                                 context: innerCtx,
                                 draft: draft,
                                 side: 'A',
@@ -841,8 +735,10 @@ class _MatchesTabState extends State<MatchesTab> {
                                 overallWinner: overallW,
                                 isLeader: overallW == 'A',
                               ),
-                              const SizedBox(height: 6),
-                              _buildLiveTeamStandingTile(
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: _buildLiveTeamStandingTile(
                                 context: innerCtx,
                                 draft: draft,
                                 side: 'B',
@@ -855,44 +751,9 @@ class _MatchesTabState extends State<MatchesTab> {
                                 overallWinner: overallW,
                                 isLeader: overallW == 'B',
                               ),
-                            ],
-                          )
-                        else
-                          Row(
-                            children: [
-                              Expanded(
-                                child: _buildLiveTeamStandingTile(
-                                  context: innerCtx,
-                                  draft: draft,
-                                  side: 'A',
-                                  teamName: draft.teamA,
-                                  tourPts: teamPointsFor(draft, 'A'),
-                                  wins: wA,
-                                  losses: wB,
-                                  matchDiff: wA - wB,
-                                  pointDiff: draft.pointDiffA,
-                                  overallWinner: overallW,
-                                  isLeader: overallW == 'A',
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: _buildLiveTeamStandingTile(
-                                  context: innerCtx,
-                                  draft: draft,
-                                  side: 'B',
-                                  teamName: draft.teamB,
-                                  tourPts: teamPointsFor(draft, 'B'),
-                                  wins: wB,
-                                  losses: wA,
-                                  matchDiff: wB - wA,
-                                  pointDiff: draft.pointDiffB,
-                                  overallWinner: overallW,
-                                  isLeader: overallW == 'B',
-                                ),
-                              ),
-                            ],
-                          ),
+                            ),
+                          ],
+                        ),
                       ],
                     ),
                   ),
@@ -981,7 +842,7 @@ class _MatchesTabState extends State<MatchesTab> {
         : (isLoser ? 'MAĞLUP' : (wins > 0 || losses > 0 ? 'DEVAM EDİYOR' : 'BEKLİYOR'));
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       decoration: BoxDecoration(
         color: isLeader
             ? Colors.teal.withOpacity(0.14)
@@ -1002,25 +863,33 @@ class _MatchesTabState extends State<MatchesTab> {
                   teamName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12),
+                  style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12.5),
                 ),
               ),
               const SizedBox(width: 6),
               Chip(
                 visualDensity: VisualDensity.compact,
-                padding: const EdgeInsets.symmetric(horizontal: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 6),
                 label: Text(
                   '$tourPts PUAN',
-                  style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 10.5),
+                  style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 11),
                 ),
               ),
             ],
           ),
+          const SizedBox(height: 3),
           Text(
-            '$galibiyetDurumu • Alt Maç: $wins G - $losses M • Sayı Av.: $pAvStr • Maç Av.: $mAvStr ($ptsFor/$ptsAgainst)',
-            maxLines: 2,
+            'Galibiyet: $galibiyetDurumu • Puan: $tourPts • Alt Maç: $wins G - $losses M',
+            maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            'Atılan: $ptsFor • Yenilen: $ptsAgainst • Sayı Av.: $pAvStr • Maç Av.: $mAvStr',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 10.5),
           ),
         ],
       ),
@@ -1032,7 +901,6 @@ class _MatchesTabState extends State<MatchesTab> {
     required TeamMatchSheet draft,
     required TeamSubMatchEntry entry,
     required List<List<TextEditingController>> ctrls,
-    required bool isMobile,
     required VoidCallback onUpdated,
   }) {
     final cs = Theme.of(context).colorScheme;
@@ -1065,7 +933,7 @@ class _MatchesTabState extends State<MatchesTab> {
       final txtCol = isDark ? Colors.white : const Color(0xFF0F172A);
 
       return SizedBox(
-        width: isMobile ? 42 : 56,
+        width: 56,
         height: 32,
         child: TextField(
           controller: ctrls[sIdx][sideIdx],
@@ -1073,7 +941,7 @@ class _MatchesTabState extends State<MatchesTab> {
           textAlignVertical: TextAlignVertical.center,
           keyboardType: TextInputType.number,
           style: TextStyle(
-            fontSize: isMobile ? 13.5 : 15,
+            fontSize: 15,
             fontWeight: FontWeight.w900,
             color: txtCol,
           ),
@@ -1081,7 +949,7 @@ class _MatchesTabState extends State<MatchesTab> {
             isDense: true,
             filled: true,
             fillColor: fillCol,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 2, vertical: 7),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(10),
               borderSide: BorderSide(color: borderCol, width: 1.2),
@@ -1101,7 +969,7 @@ class _MatchesTabState extends State<MatchesTab> {
     }
 
     return Container(
-      padding: EdgeInsets.symmetric(horizontal: isMobile ? 10 : 14, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
         color: cs.surfaceContainerHighest.withOpacity(0.32),
         borderRadius: BorderRadius.circular(14),
@@ -1109,94 +977,81 @@ class _MatchesTabState extends State<MatchesTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (isMobile) ...[
-            Text(
-              entry.slot,
-              style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12.5, color: Color(0xFF00838F)),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              '$leftPlayerTitle  vs  $rightPlayerTitle',
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5),
-            ),
-          ] else
-            Row(
-              children: [
+          Row(
+            children: [
+              SizedBox(
+                width: 82,
+                child: Text(
+                  entry.slot,
+                  style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13.5),
+                ),
+              ),
+              Expanded(
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        leftPlayerTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.right,
+                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                      ),
+                    ),
+                    const SizedBox(width: 24),
+                    const Text(
+                      'VS',
+                      style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12),
+                    ),
+                    const SizedBox(width: 24),
+                    Flexible(
+                      child: Text(
+                        rightPlayerTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.left,
+                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 82),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              for (int sIdx = 0; sIdx < 3; sIdx++) ...[
+                if (sIdx > 0) const SizedBox(width: 18),
+                setScoreCell(sIdx, 0),
+                const SizedBox(width: 4),
+                setScoreCell(sIdx, 1),
+              ],
+            ],
+          ),
+          const SizedBox(height: 4),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              for (int sIdx = 0; sIdx < 3; sIdx++) ...[
+                if (sIdx > 0) const SizedBox(width: 18),
                 SizedBox(
-                  width: 82,
+                  width: 120,
                   child: Text(
-                    entry.slot,
-                    style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13.5),
+                    '${sIdx + 1}.SET',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w800,
+                      color: cs.onSurfaceVariant,
+                    ),
                   ),
                 ),
-                Expanded(
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          leftPlayerTitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.right,
-                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
-                        ),
-                      ),
-                      const SizedBox(width: 24),
-                      const Text(
-                        'VS',
-                        style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12),
-                      ),
-                      const SizedBox(width: 24),
-                      Flexible(
-                        child: Text(
-                          rightPlayerTitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.left,
-                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 82),
               ],
-            ),
-          const SizedBox(height: 6),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                for (int sIdx = 0; sIdx < 3; sIdx++) ...[
-                  if (sIdx > 0) SizedBox(width: isMobile ? 10 : 18),
-                  Column(
-                    children: [
-                      Row(
-                        children: [
-                          setScoreCell(sIdx, 0),
-                          const SizedBox(width: 3),
-                          setScoreCell(sIdx, 1),
-                        ],
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${sIdx + 1}.SET',
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800,
-                          color: cs.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ],
-            ),
+            ],
           ),
         ],
       ),
@@ -1226,8 +1081,8 @@ class _MatchesTabState extends State<MatchesTab> {
       context: context,
       builder: (_) => _ScoreDialog(
         matchNo: m.no,
-        sideALabel: '$ka — ${t.nameOf(ka)}',
-        sideBLabel: '$kb — ${t.nameOf(kb)}',
+        sideALabel: '${ka} — ${t.nameOf(ka)}',
+        sideBLabel: '${kb} — ${t.nameOf(kb)}',
         initialSets: existing?.sets,
         initialWo: initialWo,
         initialWoWinner: existing?.walkoverWinner,
@@ -1269,12 +1124,17 @@ class _MatchesTabState extends State<MatchesTab> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.check_circle_rounded, size: 16, color: winColor),
+          Icon(
+            Icons.check_circle_rounded,
+            size: 16,
+            color: winColor,
+          ),
           const SizedBox(width: 5),
-          Flexible(
-            child: Text(
-              text,
-              style: TextStyle(fontWeight: FontWeight.bold, color: winColor),
+          Text(
+            text,
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              color: winColor,
             ),
           ),
         ],
@@ -1295,7 +1155,6 @@ class _MatchesTabState extends State<MatchesTab> {
     final list = _filtered;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cs = Theme.of(context).colorScheme;
-    final isMobile = MediaQuery.of(context).size.width < 680;
 
     final totalCount = t.fixture.length;
     final pendingCount = t.fixture.where((m) {
@@ -1308,46 +1167,52 @@ class _MatchesTabState extends State<MatchesTab> {
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
           child: Wrap(
-            spacing: 6,
-            runSpacing: 6,
+            spacing: 8,
+            runSpacing: 8,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              FilterChip(
-                label: Text('Tümü ($totalCount)'),
-                selected: _filter == 'ALL',
-                onSelected: (_) => setState(() => _filter = 'ALL'),
-              ),
-              if (!t.isLeague)
-                FilterChip(
-                  label: const Text('Gruplar'),
-                  selected: _filter == 'G',
-                  onSelected: (_) => setState(() => _filter = 'G'),
-                ),
-              if (!t.isLeague)
-                FilterChip(
-                  label: const Text('Eleme'),
-                  selected: _filter == 'KO',
-                  onSelected: (_) => setState(() => _filter = 'KO'),
-                ),
-              FilterChip(
-                label: Text('Bekleyen ($pendingCount)'),
-                selected: _filter == 'PENDING',
-                onSelected: (_) => setState(() => _filter = 'PENDING'),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  FilterChip(
+                    label: Text('Tüm Maçlar ($totalCount)'),
+                    selected: _filter == 'ALL',
+                    onSelected: (_) => setState(() => _filter = 'ALL'),
+                  ),
+                  if (!t.isLeague)
+                    FilterChip(
+                      label: const Text('Grup Maçları'),
+                      selected: _filter == 'G',
+                      onSelected: (_) => setState(() => _filter = 'G'),
+                    ),
+                  if (!t.isLeague)
+                    FilterChip(
+                      label: const Text('Eleme Turu'),
+                      selected: _filter == 'KO',
+                      onSelected: (_) => setState(() => _filter = 'KO'),
+                    ),
+                  FilterChip(
+                    label: Text('Bekleyenler ($pendingCount)'),
+                    selected: _filter == 'PENDING',
+                    onSelected: (_) => setState(() => _filter = 'PENDING'),
+                  ),
+                ],
               ),
               OutlinedButton.icon(
                 onPressed: () => PdfService.previewMatchSheet(context, t, 0),
-                icon: const Icon(Icons.note_add_outlined, size: 17),
+                icon: const Icon(Icons.note_add_outlined, size: 18),
                 label: const Text('Boş Maç Kağıdı'),
               ),
               if (_selectionMode) ...[
                 FilledButton.icon(
                   onPressed: _openSelectedSheets,
-                  icon: const Icon(Icons.print, size: 17),
-                  label: Text('Yazdır (${_selectedMatchNos.length})'),
+                  icon: const Icon(Icons.print, size: 18),
+                  label: Text('Seçilenleri Yazdır (${_selectedMatchNos.length})'),
                 ),
                 TextButton.icon(
                   onPressed: _selectAllFiltered,
-                  icon: const Icon(Icons.select_all, size: 17),
+                  icon: const Icon(Icons.select_all, size: 18),
                   label: const Text('Tümünü Seç'),
                 ),
                 IconButton(
@@ -1365,8 +1230,8 @@ class _MatchesTabState extends State<MatchesTab> {
                       }
                     });
                   },
-                  icon: const Icon(Icons.print_outlined, size: 17),
-                  label: const Text('Toplu Yazdır'),
+                  icon: const Icon(Icons.print_outlined, size: 18),
+                  label: const Text('Listeyi Önizle / Yazdır'),
                 ),
               ],
             ],
@@ -1375,7 +1240,7 @@ class _MatchesTabState extends State<MatchesTab> {
         if (_selectionMode)
           Container(
             width: double.infinity,
-            margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
               color: cs.primary.withOpacity(0.10),
@@ -1388,19 +1253,19 @@ class _MatchesTabState extends State<MatchesTab> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Yazdırılacak maçları seçin (${_selectedMatchNos.length} maç seçili).',
-                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: cs.primary),
+                    'Yazdırmak istediğiniz maç kağıtlarını işaretleyin (${_selectedMatchNos.length} maç seçili).',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: cs.primary),
                   ),
                 ),
                 TextButton(
                   onPressed: _openSelectedSheets,
-                  child: const Text('Önizle'),
+                  child: const Text('Önizlemeyi Aç'),
                 ),
               ],
             ),
           ),
         Expanded(
-          child: _buildGroupedMatchList(context, t, list, isDark, cs, isMobile),
+          child: _buildGroupedMatchList(context, t, list, isDark, cs),
         ),
       ],
     );
@@ -1412,7 +1277,6 @@ class _MatchesTabState extends State<MatchesTab> {
     List<MatchDef> list,
     bool isDark,
     ColorScheme cs,
-    bool isMobile,
   ) {
     final sections = <({
       String key,
@@ -1423,6 +1287,7 @@ class _MatchesTabState extends State<MatchesTab> {
       List<MatchDef> matches,
     })>[];
 
+    // 1. Grup maclari (her grup ayri baslik altinda)
     for (final g in t.groups) {
       final gMatches = list.where((m) => m.stage == 'G' && m.grup == g).toList();
       if (gMatches.isEmpty) continue;
@@ -1444,6 +1309,7 @@ class _MatchesTabState extends State<MatchesTab> {
       ));
     }
 
+    // 2. Eleme turu maclari (tur bazli)
     const koOrder = ['R32', 'R16', 'QF', 'SF', 'B34', 'F'];
     for (final st in koOrder) {
       final sMatches = list.where((m) => m.stage == st).toList();
@@ -1469,7 +1335,7 @@ class _MatchesTabState extends State<MatchesTab> {
     }
 
     return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
       itemCount: sections.length,
       itemBuilder: (ctx, sIdx) {
         final sec = sections[sIdx];
@@ -1503,7 +1369,7 @@ class _MatchesTabState extends State<MatchesTab> {
               sec.subtitle,
               style: Theme.of(ctx).textTheme.bodySmall,
             ),
-            childrenPadding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+            childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
             children: [
               for (final m in sec.matches)
                 _buildMatchCard(
@@ -1512,7 +1378,6 @@ class _MatchesTabState extends State<MatchesTab> {
                   m,
                   isDark,
                   cs,
-                  isMobile,
                   displayNo: _displayMatchNoForSection(sec.key, m, sec.matches),
                 ),
             ],
@@ -1527,8 +1392,7 @@ class _MatchesTabState extends State<MatchesTab> {
     Tournament t,
     MatchDef m,
     bool isDark,
-    ColorScheme cs,
-    bool isMobile, {
+    ColorScheme cs, {
     int? displayNo,
   }) {
     final shownNo = displayNo ?? m.no;
@@ -1570,58 +1434,6 @@ class _MatchesTabState extends State<MatchesTab> {
         ? cs.primary.withOpacity(isDark ? 0.18 : 0.08)
         : cs.surfaceContainerHighest.withOpacity(0.28);
 
-    final subtitleText = [
-      _stageText(m),
-      if (_isSchoolMode && res != null && !res.bye && res.sets.length == 1 && res.sets.first.length >= 2 && (res.sets.first[0] > 0 || res.sets.first[1] > 0))
-        'Alt Maç: ${res.sets.first[0]}-${res.sets.first[1]}'
-      else if (res != null && res.scoreText().isNotEmpty)
-        res.scoreText()
-      else
-        'Oynanmadı',
-      if (rec != null && rec.kort.trim().isNotEmpty) 'Saha: ${rec.kort.trim()}',
-      if (rec != null && rec.hakem.trim().isNotEmpty) 'Hakem: ${rec.hakem.trim()}',
-    ].join(' • ');
-
-    final actionButtons = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (!_isSchoolMode) ...[
-          Tooltip(
-            message: 'Resmi Maç Kağıdı PDF',
-            child: Material(
-              color: Colors.transparent,
-              borderRadius: BorderRadius.circular(10),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(10),
-                onTap: () => PdfService.previewMatchSheet(context, t, m.no),
-                child: const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                  child: _StylishPdfBadge(size: 26),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 6),
-        ],
-        if (_isSchoolMode) ...[
-          OutlinedButton(
-            onPressed: () => _openTeamMatchDialog(m),
-            child: const Text('Eşleştir'),
-          ),
-          const SizedBox(width: 6),
-          FilledButton.tonal(
-            onPressed: () => _openTeamScoreDialog(m),
-            child: Text(res != null && res.scoreText().isNotEmpty ? 'Skor Düzenle' : 'Skor Gir'),
-          ),
-        ] else
-          FilledButton.tonal(
-            onPressed: () => _openScore(m),
-            child: Text(res != null && res.scoreText().isNotEmpty ? 'Düzenle' : 'Skor Gir'),
-          ),
-      ],
-    );
-
     return Card(
       margin: const EdgeInsets.only(top: 6),
       elevation: 0,
@@ -1634,82 +1446,102 @@ class _MatchesTabState extends State<MatchesTab> {
           : RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(14),
             ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
+      child: ListTile(
         onTap: _selectionMode ? () => _toggleSelect(m.no) : null,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  if (_selectionMode)
-                    Checkbox(
-                      visualDensity: VisualDensity.compact,
-                      value: isSelected,
-                      onChanged: (_) => _toggleSelect(m.no),
-                    ),
-                  CircleAvatar(
-                    radius: 17,
-                    backgroundColor: badgeBg,
-                    foregroundColor: badgeFg,
-                    child: Text(
-                      '#$shownNo',
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Wrap(
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          spacing: 6,
-                          runSpacing: 4,
-                          children: [
-                            _buildMatchSideLabel(
-                              text: sideAText,
-                              isWinner: winnerSide == 'A',
-                              isDark: isDark,
-                            ),
-                            Text(
-                              'vs',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: cs.onSurfaceVariant,
-                              ),
-                            ),
-                            _buildMatchSideLabel(
-                              text: sideBText,
-                              isWinner: winnerSide == 'B',
-                              isDark: isDark,
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          subtitleText,
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (!isMobile) actionButtons,
-                ],
+        leading: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_selectionMode)
+              Checkbox(
+                value: isSelected,
+                onChanged: (_) => _toggleSelect(m.no),
               ),
-              if (isMobile) ...[
-                const SizedBox(height: 8),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: actionButtons,
+            CircleAvatar(
+              backgroundColor: badgeBg,
+              foregroundColor: badgeFg,
+              child: Text(
+                '#$shownNo',
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+              ),
+            ),
+          ],
+        ),
+        title: Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            _buildMatchSideLabel(
+              text: sideAText,
+              isWinner: winnerSide == 'A',
+              isDark: isDark,
+            ),
+            Text(
+              'vs',
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: cs.onSurfaceVariant,
+              ),
+            ),
+            _buildMatchSideLabel(
+              text: sideBText,
+              isWinner: winnerSide == 'B',
+              isDark: isDark,
+            ),
+          ],
+        ),
+        subtitle: Text(
+          [
+            _stageText(m),
+            if (_isSchoolMode && res != null && !res.bye && res.sets.length == 1 && res.sets.first.length >= 2 && (res.sets.first[0] > 0 || res.sets.first[1] > 0))
+              'Alt Maç: ${res.sets.first[0]}-${res.sets.first[1]}'
+            else if (res != null && res.scoreText().isNotEmpty)
+              res.scoreText()
+            else
+              'Oynanmadı',
+            if (rec != null && rec.kort.trim().isNotEmpty) 'Saha: ${rec.kort.trim()}',
+            if (rec != null && rec.hakem.trim().isNotEmpty) 'Hakem: ${rec.hakem.trim()}',
+          ].join(' • '),
+        ),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (!_isSchoolMode) ...[
+              Tooltip(
+                message: 'Resmi Maç Kağıdı PDF',
+                child: Material(
+                  color: Colors.transparent,
+                  borderRadius: BorderRadius.circular(10),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: () => PdfService.previewMatchSheet(context, t, m.no),
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                      child: _StylishPdfBadge(size: 26),
+                    ),
+                  ),
                 ),
-              ],
+              ),
+              const SizedBox(width: 6),
             ],
-          ),
+            if (_isSchoolMode) ...[
+              OutlinedButton(
+                onPressed: () => _openTeamMatchDialog(m),
+                child: const Text('Eşleştir'),
+              ),
+              const SizedBox(width: 6),
+              FilledButton.tonal(
+                onPressed: () => _openTeamScoreDialog(m),
+                child: Text(res != null && res.scoreText().isNotEmpty ? 'Skor Düzenle' : 'Skor Gir'),
+              ),
+            ] else
+              FilledButton.tonal(
+                onPressed: () => _openScore(m),
+                child: Text(res != null && res.scoreText().isNotEmpty ? 'Düzenle' : 'Skor Gir'),
+              ),
+          ],
         ),
       ),
     );
@@ -1750,6 +1582,7 @@ class _StylishPdfBadgePainter extends CustomPainter {
     final top = h * 0.08;
     final bottom = h * 0.92;
 
+    // Hafif golge
     final shadowPath = Path()
       ..moveTo(left + 1.0, top + 1.5)
       ..lineTo(right - foldSize + 1.0, top + 1.5)
@@ -1762,6 +1595,7 @@ class _StylishPdfBadgePainter extends CustomPainter {
       Paint()..color = Colors.black.withOpacity(isDark ? 0.35 : 0.14),
     );
 
+    // Kagit govdesi (kirmizi-mercan gradyan)
     final pagePath = Path()
       ..moveTo(left, top)
       ..lineTo(right - foldSize, top)
@@ -1781,6 +1615,7 @@ class _StylishPdfBadgePainter extends CustomPainter {
         ).createShader(rect),
     );
 
+    // Katlanmis sag ust kose
     final foldPath = Path()
       ..moveTo(right - foldSize, top)
       ..lineTo(right - foldSize, top + foldSize)
@@ -1791,6 +1626,7 @@ class _StylishPdfBadgePainter extends CustomPainter {
       Paint()..color = const Color(0xFFFFCDD2).withOpacity(0.92),
     );
 
+    // Ince parlak cerceve
     canvas.drawPath(
       pagePath,
       Paint()
@@ -1799,6 +1635,7 @@ class _StylishPdfBadgePainter extends CustomPainter {
         ..strokeWidth = 0.85,
     );
 
+    // Alt kisma zarif PDF etiketi
     final textPainter = TextPainter(
       text: TextSpan(
         text: 'PDF',
@@ -1825,6 +1662,7 @@ class _StylishPdfBadgePainter extends CustomPainter {
   bool shouldRepaint(covariant _StylishPdfBadgePainter oldDelegate) =>
       oldDelegate.isDark != isDark;
 }
+
 
 class _ScoreDialogResult {
   final List<List<int>> sets;
@@ -1861,8 +1699,8 @@ class _ScoreDialog extends StatefulWidget {
 
 class _ScoreDialogState extends State<_ScoreDialog> {
   late bool _wo;
-  String? _woWinner;
-  int _activeSet = 0;
+  String? _woWinner; // 'A', 'B' veya null
+  int _activeSet = 0; // 0, 1, 2
   late List<List<TextEditingController>> _controllers;
 
   @override
@@ -1894,6 +1732,7 @@ class _ScoreDialogState extends State<_ScoreDialog> {
       _fillWalkoverScores(_woWinner!);
     }
 
+    // Ilk bos veya oynanmakta olan seti aktif yap
     for (int s = 0; s < 3; s++) {
       final a = int.tryParse(_controllers[s][0].text.trim());
       final b = int.tryParse(_controllers[s][1].text.trim());
@@ -2033,7 +1872,6 @@ class _ScoreDialogState extends State<_ScoreDialog> {
     required int sideIdx,
     required Color accentColor,
     required bool isLeading,
-    required bool isMobile,
   }) {
     final cs = Theme.of(context).colorScheme;
     final currentScore = _valOf(_activeSet, sideIdx);
@@ -2044,7 +1882,7 @@ class _ScoreDialogState extends State<_ScoreDialog> {
         children: [
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
             decoration: BoxDecoration(
               color: (isLeading || isWoSelected)
                   ? accentColor.withOpacity(0.10)
@@ -2068,25 +1906,25 @@ class _ScoreDialogState extends State<_ScoreDialog> {
                   child: Text(
                     badge,
                     style: TextStyle(
-                      fontSize: 10,
+                      fontSize: 10.5,
                       fontWeight: FontWeight.w800,
                       color: accentColor,
                     ),
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 5),
                 Text(
                   label,
                   textAlign: TextAlign.center,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 6),
                 Text(
                   '$currentScore',
                   style: TextStyle(
-                    fontSize: isMobile ? 56 : 84,
+                    fontSize: 96,
                     fontWeight: FontWeight.w900,
                     height: 1.0,
                     color: accentColor,
@@ -2098,24 +1936,28 @@ class _ScoreDialogState extends State<_ScoreDialog> {
                   children: [
                     IconButton.filledTonal(
                       padding: EdgeInsets.zero,
-                      iconSize: isMobile ? 18 : 15,
-                      constraints: BoxConstraints.tightFor(
-                        width: isMobile ? 34 : 28,
-                        height: isMobile ? 34 : 28,
+                      iconSize: 13,
+                      constraints: const BoxConstraints.tightFor(width: 24, height: 24),
+                      style: IconButton.styleFrom(
+                        minimumSize: const Size(24, 24),
+                        fixedSize: const Size(24, 24),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        padding: EdgeInsets.zero,
                       ),
                       onPressed: () => _stepScore(_activeSet, sideIdx, -1),
                       icon: const Icon(Icons.remove_rounded),
                       tooltip: '1 Azalt',
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: 8),
                     IconButton.filled(
                       padding: EdgeInsets.zero,
-                      iconSize: isMobile ? 18 : 15,
-                      constraints: BoxConstraints.tightFor(
-                        width: isMobile ? 34 : 28,
-                        height: isMobile ? 34 : 28,
-                      ),
+                      iconSize: 13,
+                      constraints: const BoxConstraints.tightFor(width: 24, height: 24),
                       style: IconButton.styleFrom(
+                        minimumSize: const Size(24, 24),
+                        fixedSize: const Size(24, 24),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        padding: EdgeInsets.zero,
                         backgroundColor: accentColor,
                         foregroundColor: Colors.white,
                       ),
@@ -2128,12 +1970,12 @@ class _ScoreDialogState extends State<_ScoreDialog> {
               ],
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 6),
           InkWell(
             borderRadius: BorderRadius.circular(10),
             onTap: () => _toggleWalkover(sideKey, !isWoSelected),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 mainAxisSize: MainAxisSize.min,
@@ -2150,15 +1992,12 @@ class _ScoreDialogState extends State<_ScoreDialog> {
                     ),
                   ),
                   const SizedBox(width: 4),
-                  Flexible(
-                    child: Text(
-                      'Hükmen Galip',
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: isWoSelected ? FontWeight.bold : FontWeight.w600,
-                        color: isWoSelected ? accentColor : cs.onSurfaceVariant,
-                      ),
+                  Text(
+                    'Hükmen Galip',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: isWoSelected ? FontWeight.bold : FontWeight.w600,
+                      color: isWoSelected ? accentColor : cs.onSurfaceVariant,
                     ),
                   ),
                 ],
@@ -2176,27 +2015,23 @@ class _ScoreDialogState extends State<_ScoreDialog> {
     final (setsA, setsB) = _setsWonCount();
     const colorA = Color(0xFF00796B);
     const colorB = Color(0xFF1565C0);
-    final mq = MediaQuery.of(context);
-    final isMobile = mq.size.width < 600;
-    final dlgW = (mq.size.width - (isMobile ? 24 : 48)).clamp(290.0, 520.0);
 
     return AlertDialog(
-      insetPadding: EdgeInsets.symmetric(horizontal: isMobile ? 12 : 24, vertical: 16),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-      titlePadding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
-      contentPadding: const EdgeInsets.fromLTRB(14, 4, 14, 10),
+      titlePadding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
+      contentPadding: const EdgeInsets.fromLTRB(20, 6, 20, 12),
       title: Row(
         children: [
           CircleAvatar(
-            radius: 16,
+            radius: 18,
             backgroundColor: cs.primaryContainer,
-            child: Icon(Icons.scoreboard_outlined, size: 18, color: cs.primary),
+            child: Icon(Icons.scoreboard_outlined, size: 20, color: cs.primary),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 10),
           Expanded(
             child: Text(
-              'Maç #${widget.matchNo} • Skor',
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+              'Maç #${widget.matchNo} • Skor Tabelası',
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
             ),
           ),
           Container(
@@ -2209,7 +2044,7 @@ class _ScoreDialogState extends State<_ScoreDialog> {
               'Set: $setsA - $setsB',
               style: TextStyle(
                 fontWeight: FontWeight.w800,
-                fontSize: 12,
+                fontSize: 12.5,
                 color: cs.primary,
               ),
             ),
@@ -2217,12 +2052,13 @@ class _ScoreDialogState extends State<_ScoreDialog> {
         ],
       ),
       content: SizedBox(
-        width: dlgW,
+        width: 520,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              // Aktif Set Secici
               SegmentedButton<int>(
                 segments: const [
                   ButtonSegment<int>(value: 0, label: Text('1. Set')),
@@ -2233,6 +2069,7 @@ class _ScoreDialogState extends State<_ScoreDialog> {
                 onSelectionChanged: (sel) => setState(() => _activeSet = sel.first),
               ),
               const SizedBox(height: 10),
+              // Canli + / - Skor Tabelasi + Altinda Hukmen Galip Kutucuklari
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -2243,13 +2080,12 @@ class _ScoreDialogState extends State<_ScoreDialog> {
                     sideIdx: 0,
                     accentColor: colorA,
                     isLeading: _valOf(_activeSet, 0) > _valOf(_activeSet, 1),
-                    isMobile: isMobile,
                   ),
-                  Padding(
-                    padding: EdgeInsets.only(left: 6, right: 6, top: isMobile ? 54 : 68),
-                    child: const Text(
+                  const Padding(
+                    padding: EdgeInsets.only(left: 8, right: 8, top: 68),
+                    child: Text(
                       ':',
-                      style: TextStyle(fontSize: 32, fontWeight: FontWeight.w900),
+                      style: TextStyle(fontSize: 38, fontWeight: FontWeight.w900),
                     ),
                   ),
                   _buildLivePlayerBox(
@@ -2259,24 +2095,23 @@ class _ScoreDialogState extends State<_ScoreDialog> {
                     sideIdx: 1,
                     accentColor: colorB,
                     isLeading: _valOf(_activeSet, 1) > _valOf(_activeSet, 0),
-                    isMobile: isMobile,
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               const Text(
                 'Hızlı Rakam Girişi (Tüm Setler)',
-                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
               for (int s = 0; s < 3; s++)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
+                  padding: const EdgeInsets.only(bottom: 8),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(10),
                     onTap: () => setState(() => _activeSet = s),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                       decoration: BoxDecoration(
                         color: _activeSet == s
                             ? cs.primaryContainer.withOpacity(0.35)
@@ -2291,11 +2126,10 @@ class _ScoreDialogState extends State<_ScoreDialog> {
                       child: Row(
                         children: [
                           SizedBox(
-                            width: 52,
+                            width: 56,
                             child: Text(
                               '${s + 1}. Set',
                               style: TextStyle(
-                                fontSize: 12.5,
                                 fontWeight: FontWeight.w700,
                                 color: _activeSet == s ? cs.primary : null,
                               ),
@@ -2303,7 +2137,7 @@ class _ScoreDialogState extends State<_ScoreDialog> {
                           ),
                           Expanded(
                             child: TextField(
-                              inputFormatters: [TrUpperCaseFormatter()],
+                inputFormatters: [TrUpperCaseFormatter()],
                               controller: _controllers[s][0],
                               keyboardType: TextInputType.number,
                               textAlign: TextAlign.center,
@@ -2314,18 +2148,18 @@ class _ScoreDialogState extends State<_ScoreDialog> {
                               }),
                               decoration: const InputDecoration(
                                 isDense: true,
-                                contentPadding: EdgeInsets.symmetric(vertical: 7),
+                                contentPadding: EdgeInsets.symmetric(vertical: 8),
                                 border: OutlineInputBorder(),
                               ),
                             ),
                           ),
                           const Padding(
-                            padding: EdgeInsets.symmetric(horizontal: 8),
+                            padding: EdgeInsets.symmetric(horizontal: 10),
                             child: Text('-', style: TextStyle(fontWeight: FontWeight.bold)),
                           ),
                           Expanded(
                             child: TextField(
-                              inputFormatters: [TrUpperCaseFormatter()],
+                inputFormatters: [TrUpperCaseFormatter()],
                               controller: _controllers[s][1],
                               keyboardType: TextInputType.number,
                               textAlign: TextAlign.center,
@@ -2336,7 +2170,7 @@ class _ScoreDialogState extends State<_ScoreDialog> {
                               }),
                               decoration: const InputDecoration(
                                 isDense: true,
-                                contentPadding: EdgeInsets.symmetric(vertical: 7),
+                                contentPadding: EdgeInsets.symmetric(vertical: 8),
                                 border: OutlineInputBorder(),
                               ),
                             ),
@@ -2353,7 +2187,7 @@ class _ScoreDialogState extends State<_ScoreDialog> {
       actions: [
         TextButton(
           onPressed: _clearAllScores,
-          child: const Text('Temizle'),
+          child: const Text('Skoru Temizle'),
         ),
         TextButton(
           onPressed: () => Navigator.pop(context),

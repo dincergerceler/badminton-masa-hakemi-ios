@@ -380,7 +380,6 @@ class PdfService {
       build: (ctx) => pw.Column(
         crossAxisAlignment: pw.CrossAxisAlignment.stretch,
         children: [
-          // Ust Baslik + Logo (alttaki orta kutulara tam ortali)
           pw.SizedBox(
             height: 46,
             child: pw.Row(
@@ -420,7 +419,6 @@ class PdfService {
             ),
           ),
           pw.SizedBox(height: 6),
-          // Bilgi Bloklari + Oyuncu Kutulari
           pw.Row(
             crossAxisAlignment: pw.CrossAxisAlignment.start,
             children: [
@@ -460,10 +458,8 @@ class PdfService {
             ],
           ),
           pw.SizedBox(height: 8),
-          // 5 Adet 30 Kutucuklu Resmi Skor Tablosu
           for (int g = 0; g < 5; g++) scoreGrid(),
           pw.Spacer(),
-          // Imza Alani
           pw.Padding(
             padding: const pw.EdgeInsets.only(left: 180, right: 24),
             child: pw.Row(
@@ -673,9 +669,6 @@ class PdfService {
     return doc.save();
   }
 
-  /// Yuklenen resmi "Müsabaka Sonuç Listesi" duzenine birebir uygun olarak,
-  /// tum kategorilerde netlesen dereceleri (veya kullanicinin elle duzenledigi satirlari)
-  /// tek belgede olusturur ve baski onizleme ile acar.
   static List<String> resultCategoryOrderFor(Map<String, Tournament> allTournaments) {
     final isSchool = allTournaments.keys.any((k) => k == 'ERKEK TAKIMI' || k == 'KIZ TAKIMI') &&
         !allTournaments.keys.any((k) => k == 'TEK ERKEKLER');
@@ -754,7 +747,6 @@ class PdfService {
     return 'Yapılan $turnuvaMetni dereceye giren sporcular aşağıda belirtilmiştir.';
   }
 
-  /// Kategori icin otomatik (netlesen) satirlari uretir: [siraNo, sporcuAdKulup].
   static List<List<String>> autoRowsForCategory(Tournament t) {
     final ranking = t.finalRanking();
     final bool useSharedThird = t.sharedThirds;
@@ -793,7 +785,6 @@ class PdfService {
     );
 
     final info = sample.info;
-    // Musabaka Sonuc Listesi icin varsayilan kurum basligi hazir gelir; istenirse degistirilebilir.
     const defaultKurum = 'BURSA GENÇLİK VE SPOR İL MÜDÜRLÜĞÜNE';
     final defaultIntro = buildOfficialIntroSentence(info);
     final defaultBashakem = (info['bashakem'] ?? '').trim();
@@ -815,7 +806,6 @@ class PdfService {
         pageFormat: PdfPageFormat.a4,
         margin: const pw.EdgeInsets.fromLTRB(32, 26, 32, 26),
         build: (ctx) => [
-          // 1. Satir: Yukarida ortada tek basina kurum basligi
           pw.Center(
             child: pw.Text(
               kurumBasligi,
@@ -827,7 +817,6 @@ class PdfService {
             ),
           ),
           pw.SizedBox(height: 10),
-          // 2. Satir: Solda federasyon logosu, yaninda tarih ile baslayan aciklama yazisi
           pw.Row(
             crossAxisAlignment: pw.CrossAxisAlignment.center,
             children: [
@@ -961,7 +950,8 @@ class PdfService {
     );
   }
 
-  /// Secili (gorevli) hakemlerin bilgilerini A4 yatay PDF olarak Baski Onizleme ile acar.
+  /// Secili (gorevli) hakemlerin bilgilerini tum musabaka bilgileri (tarih dahil) ile
+  /// ve tum hakemleri tek sayfaya sigdiracak sekilde A4 yatay PDF olarak acar.
   static Future<void> previewReferees(
     BuildContext context,
     Tournament t,
@@ -992,138 +982,198 @@ class PdfService {
       theme: pw.ThemeData.withFont(base: regular, bold: bold),
     );
 
+    final count = selected.length;
+    const double pageMarginV = 11.0;
+    const double pageMarginH = 16.0;
+
+    final kapsamRaw = (t.info['kapsam'] ?? '').trim();
+    final kapsam = kapsamRaw.isNotEmpty ? kapsamRaw : 'TÜRKİYE BADMİNTON FEDERASYONU';
+    final turnuvaAdi = (t.info['ad'] ?? '').trim();
+    final tarih = (t.info['tarih'] ?? '').trim();
+    final yer = (t.info['yer'] ?? '').trim();
+    final bashakem = (t.info['bashakem'] ?? '').trim();
+
+    final kunyeSatir1 = <String>[
+      if (turnuvaAdi.isNotEmpty) 'Turnuva Adı: $turnuvaAdi',
+      if (tarih.isNotEmpty) 'Tarih: $tarih',
+      if (yer.isNotEmpty) 'Spor Salonu / Yer: $yer',
+    ].join('   •   ');
+
+    final int extraInfoLines = kunyeSatir1.isNotEmpty ? 2 : 0;
+
+    final double usablePageH = PdfPageFormat.a4.landscape.height - (pageMarginV * 2);
+    final double headerBlockH = 38.0 + (extraInfoLines * 10.5);
+    const double footerBlockH = 22.0;
+    const double gapsH = 10.0;
+    final double targetTableH =
+        (usablePageH - headerBlockH - footerBlockH - gapsH).clamp(210.0, 505.0);
+    final int totalRows = count + 1;
+    final double rowHeight = (targetTableH / totalRows).clamp(11.0, 24.0);
+    final double cellFontSize = (rowHeight * 0.54).clamp(6.1, 9.2);
+    final double cellPadH = count >= 26 ? 3.5 : 5.0;
+
     final colWidths = <int, pw.TableColumnWidth>{
       0: const pw.FixedColumnWidth(24),  // #
-      1: const pw.FlexColumnWidth(2.2),  // Ad Soyad
-      2: const pw.FlexColumnWidth(1.3),  // Tur
-      3: const pw.FlexColumnWidth(1.4),  // TC
-      4: const pw.FlexColumnWidth(2.6),  // IBAN
-      5: const pw.FlexColumnWidth(1.3),  // Telefon
-      6: const pw.FlexColumnWidth(1.2),  // Yol Ucreti
-      7: const pw.FixedColumnWidth(38),  // Seans
-      8: const pw.FixedColumnWidth(34),  // GSB
+      1: const pw.FlexColumnWidth(2.15), // Ad Soyad
+      2: const pw.FlexColumnWidth(1.25), // Tur
+      3: const pw.FlexColumnWidth(1.35), // TC
+      4: const pw.FlexColumnWidth(2.60), // IBAN
+      5: const pw.FlexColumnWidth(1.30), // Telefon
+      6: const pw.FlexColumnWidth(1.15), // Yol Ucreti
+      7: const pw.FixedColumnWidth(40),  // Seans
+      8: const pw.FixedColumnWidth(42),  // GSB (HAYIR tam sigsin)
     };
 
     doc.addPage(
-      pw.MultiPage(
+      pw.Page(
         pageFormat: PdfPageFormat.a4.landscape,
-        margin: const pw.EdgeInsets.all(22),
-        build: (ctx) => [
-          pw.Row(
-            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: pw.CrossAxisAlignment.center,
-            children: [
-              pw.Expanded(
-                child: pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    pw.Text(
-                      t.info['kapsam'] ?? 'TÜRKİYE BADMİNTON FEDERASYONU',
-                      style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: PdfColors.teal900),
-                    ),
-                    pw.SizedBox(height: 2),
-                    pw.Text(
-                      '${t.info['ad'] ?? 'TURNUVA'} — GÖREVLİ HAKEM LİSTESİ (${selected.length} HAKEM)',
-                      style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold),
-                    ),
-                    if ((t.info['tarih'] ?? '').isNotEmpty || (t.info['yer'] ?? '').isNotEmpty)
-                      pw.Padding(
-                        padding: const pw.EdgeInsets.only(top: 2),
-                        child: pw.Text(
-                          [
-                            if ((t.info['tarih'] ?? '').isNotEmpty) 'Tarih: ${t.info['tarih']}',
-                            if ((t.info['yer'] ?? '').isNotEmpty) 'Yer: ${t.info['yer']}',
-                          ].join('   •   '),
-                          style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey800),
+        margin: const pw.EdgeInsets.symmetric(horizontal: pageMarginH, vertical: pageMarginV),
+        build: (ctx) => pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+          children: [
+            pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: pw.CrossAxisAlignment.center,
+              children: [
+                pw.Expanded(
+                  child: pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      pw.Text(
+                        kapsam,
+                        style: pw.TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: pw.FontWeight.bold,
+                          color: PdfColors.teal900,
                         ),
                       ),
-                  ],
-                ),
-              ),
-              if (logo != null) pw.Image(logo, height: 38, fit: pw.BoxFit.contain),
-            ],
-          ),
-          pw.SizedBox(height: 12),
-          pw.Table(
-            columnWidths: colWidths,
-            border: pw.TableBorder.all(color: PdfColors.black, width: 1.0),
-            children: [
-              pw.TableRow(
-                decoration: const pw.BoxDecoration(color: PdfColors.grey200),
-                children: [
-                  _refCell('#', bold: true, center: true),
-                  _refCell('AD SOYAD', bold: true),
-                  _refCell('HAKEMLİK TÜRÜ', bold: true),
-                  _refCell('T.C. KİMLİK NO', bold: true, center: true),
-                  _refCell('IBAN', bold: true),
-                  _refCell('TELEFON', bold: true, center: true),
-                  _refCell('YOL ÜCRETİ', bold: true, center: true),
-                  _refCell('SEANS', bold: true, center: true),
-                  _refCell('GSB', bold: true, center: true),
-                ],
-              ),
-              ...selected.asMap().entries.map((e) {
-                final idx = e.key + 1;
-                final h = e.value;
-                return pw.TableRow(
-                  decoration: idx.isEven
-                      ? const pw.BoxDecoration(color: PdfColors.grey100)
-                      : null,
-                  children: [
-                    _refCell('$idx', center: true),
-                    _refCell(h.ad, bold: true),
-                    _refCell(trUpper(h.tur)),
-                    _refCell(h.tc, center: true),
-                    _refCell(h.iban),
-                    _refCell(h.tel, center: true),
-                    _refCell(h.yol, center: true),
-                    _refCell(h.seans, center: true),
-                    _refCell(h.gsb ? 'EVET' : 'HAYIR', center: true),
-                  ],
-                );
-              }),
-            ],
-          ),
-          pw.SizedBox(height: 24),
-          pw.Align(
-            alignment: pw.Alignment.centerRight,
-            child: pw.Padding(
-              padding: const pw.EdgeInsets.only(right: 28),
-              child: pw.Column(
-                children: [
-                  pw.Text(
-                    t.info['bashakem'] ?? '',
-                    style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold),
+                      pw.SizedBox(height: 1.0),
+                      pw.Text(
+                        'GÖREVLİ HAKEM LİSTESİ ($count HAKEM)',
+                        style: pw.TextStyle(
+                          fontSize: 12.0,
+                          fontWeight: pw.FontWeight.bold,
+                        ),
+                      ),
+                      if (kunyeSatir1.isNotEmpty)
+                        pw.Padding(
+                          padding: const pw.EdgeInsets.only(top: 1.5),
+                          child: pw.Text(
+                            kunyeSatir1,
+                            maxLines: 2,
+                            style: pw.TextStyle(
+                              fontSize: 7.8,
+                              fontWeight: pw.FontWeight.bold,
+                              color: PdfColors.grey900,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
-                  pw.SizedBox(height: 2),
-                  pw.Text('Turnuva Başhakemi', style: const pw.TextStyle(fontSize: 9)),
+                ),
+                pw.SizedBox(width: 10),
+                if (logo != null)
+                  pw.Image(
+                    logo,
+                    height: 32,
+                    fit: pw.BoxFit.contain,
+                  ),
+              ],
+            ),
+            pw.SizedBox(height: 5),
+            pw.Expanded(
+              child: pw.Table(
+                columnWidths: colWidths,
+                border: pw.TableBorder.all(color: PdfColors.black, width: 0.85),
+                children: [
+                  pw.TableRow(
+                    decoration: const pw.BoxDecoration(color: PdfColors.grey200),
+                    children: [
+                      _refCell('#', bold: true, center: true, fontSize: cellFontSize, rowHeight: rowHeight, padH: cellPadH),
+                      _refCell('AD SOYAD', bold: true, fontSize: cellFontSize, rowHeight: rowHeight, padH: cellPadH),
+                      _refCell('HAKEMLİK TÜRÜ', bold: true, fontSize: cellFontSize, rowHeight: rowHeight, padH: cellPadH),
+                      _refCell('T.C. KİMLİK NO', bold: true, center: true, fontSize: cellFontSize, rowHeight: rowHeight, padH: cellPadH),
+                      _refCell('IBAN', bold: true, fontSize: cellFontSize, rowHeight: rowHeight, padH: cellPadH),
+                      _refCell('TELEFON', bold: true, center: true, fontSize: cellFontSize, rowHeight: rowHeight, padH: cellPadH),
+                      _refCell('YOL ÜCRETİ', bold: true, center: true, fontSize: cellFontSize, rowHeight: rowHeight, padH: cellPadH),
+                      _refCell('SEANS', bold: true, center: true, fontSize: cellFontSize, rowHeight: rowHeight, padH: 2.0),
+                      _refCell('GSB', bold: true, center: true, fontSize: cellFontSize, rowHeight: rowHeight, padH: 2.0),
+                    ],
+                  ),
+                  ...selected.asMap().entries.map((e) {
+                    final idx = e.key + 1;
+                    final h = e.value;
+                    return pw.TableRow(
+                      decoration: idx.isEven
+                          ? const pw.BoxDecoration(color: PdfColors.grey100)
+                          : null,
+                      children: [
+                        _refCell('$idx', center: true, fontSize: cellFontSize, rowHeight: rowHeight, padH: cellPadH),
+                        _refCell(h.ad, bold: true, fontSize: cellFontSize, rowHeight: rowHeight, padH: cellPadH),
+                        _refCell(trUpper(h.tur), fontSize: cellFontSize, rowHeight: rowHeight, padH: cellPadH),
+                        _refCell(h.tc, center: true, fontSize: cellFontSize, rowHeight: rowHeight, padH: cellPadH),
+                        _refCell(h.iban, fontSize: cellFontSize, rowHeight: rowHeight, padH: cellPadH),
+                        _refCell(h.tel, center: true, fontSize: cellFontSize, rowHeight: rowHeight, padH: cellPadH),
+                        _refCell(h.yol, center: true, fontSize: cellFontSize, rowHeight: rowHeight, padH: cellPadH),
+                        _refCell(h.seans, center: true, fontSize: cellFontSize, rowHeight: rowHeight, padH: 2.0),
+                        _refCell(h.gsb ? 'EVET' : 'HAYIR', center: true, fontSize: cellFontSize, rowHeight: rowHeight, padH: 2.0),
+                      ],
+                    );
+                  }),
                 ],
               ),
             ),
-          ),
-        ],
+            pw.SizedBox(height: 5),
+            pw.Align(
+              alignment: pw.Alignment.centerRight,
+              child: pw.Padding(
+                padding: const pw.EdgeInsets.only(right: 24),
+                child: pw.Column(
+                  mainAxisSize: pw.MainAxisSize.min,
+                  children: [
+                    if (bashakem.isNotEmpty)
+                      pw.Text(
+                        bashakem,
+                        style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold),
+                      ),
+                    pw.SizedBox(height: 1.5),
+                    pw.Text('Turnuva Başhakemi', style: const pw.TextStyle(fontSize: 8.0)),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
 
     return doc.save();
   }
 
-  static pw.Widget _refCell(String text, {bool bold = false, bool center = false}) {
-    return pw.Padding(
-      padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 5),
+  static pw.Widget _refCell(
+    String text, {
+    bool bold = false,
+    bool center = false,
+    double fontSize = 8.0,
+    double rowHeight = 15.0,
+    double padH = 4.5,
+  }) {
+    return pw.Container(
+      height: rowHeight,
+      alignment: center ? pw.Alignment.center : pw.Alignment.centerLeft,
+      padding: pw.EdgeInsets.symmetric(horizontal: padH),
       child: pw.Text(
         text,
+        maxLines: 1,
         textAlign: center ? pw.TextAlign.center : pw.TextAlign.left,
         style: pw.TextStyle(
-          fontSize: 8.5,
+          fontSize: fontSize,
           fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
         ),
       ),
     );
   }
 
-  /// Yuklenen resmi TBF Eleme Cizelgesi formatina uygun olarak
-  /// Son 8 (Ceyrek Final), Son 16 ve Son 32 elemeleri icin yatay A4 PDF olusturur.
   static Future<void> previewKnockoutBracket(BuildContext context, Tournament t) async {
     await Navigator.of(context).push(
       MaterialPageRoute(
@@ -1294,7 +1344,6 @@ class PdfService {
         build: (ctx) => pw.Column(
           crossAxisAlignment: pw.CrossAxisAlignment.stretch,
           children: [
-            // Ust Kurum Basligi
             pw.Center(
               child: pw.Text(
                 t.info['kapsam']?.trim().isNotEmpty == true
@@ -1304,7 +1353,6 @@ class PdfService {
               ),
             ),
             pw.SizedBox(height: 6),
-            // Logo + Musabaka Kunye Tablosu
             pw.Row(
               crossAxisAlignment: pw.CrossAxisAlignment.center,
               children: [
@@ -1346,7 +1394,6 @@ class PdfService {
               ],
             ),
             pw.SizedBox(height: 8),
-            // Eleme Sutun Basliklari
             if (stages.isEmpty)
               pw.Expanded(
                 child: pw.Center(
@@ -1388,7 +1435,6 @@ class PdfService {
                 ],
               ),
               pw.SizedBox(height: 4),
-              // Eleme Agaci Govdesi
               pw.Expanded(
                 child: pw.Row(
                   crossAxisAlignment: pw.CrossAxisAlignment.stretch,
@@ -1411,7 +1457,6 @@ class PdfService {
               ),
             ],
             pw.SizedBox(height: 8),
-            // Alt Bolum: Sol 3.'luk-4.'luk Maci, Sag Sonuc Siralamasi ve Bashakem Imza
             pw.Row(
               crossAxisAlignment: pw.CrossAxisAlignment.end,
               children: [
@@ -1511,8 +1556,6 @@ class PdfService {
     return doc.save();
   }
 
-
-  /// Okul Sporlari Takim Maci Listesi (2 sayfa: A Takimi ve B Takimi karsilikli kadro + 1.TEK..2.CIFT tablosu)
   static Future<void> previewSchoolTeamFixtureSheet(
     BuildContext context,
     Tournament t,
@@ -1556,7 +1599,6 @@ class PdfService {
       required List<String> roster,
       required bool isSideA,
     }) {
-      // Her iki sayfa da tek, sade ve okunabilir acik gri zemin + net koyu kenarlik kullanir
       const boxFill = PdfColors.grey100;
       const boxBorder = PdfColors.grey800;
 
@@ -1794,9 +1836,6 @@ class PdfService {
     );
   }
 
-
-  /// Okul Sporlari takim macindaki 5 alt mac (1.TEK, 2.TEK, 3.TEK, 1.CIFT, 2.CIFT) icin
-  /// secilen sporcu eslesmeleriyle hazir resmi mac kagitlarini (5 sayfa) baski onizleme ile acar.
   static Future<void> previewSchoolFiveMatchSheets(
     BuildContext context,
     Tournament t,
@@ -2167,5 +2206,4 @@ class PdfService {
       ),
     );
   }
-
 }

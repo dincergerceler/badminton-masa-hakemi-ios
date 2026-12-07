@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'badminton_core.dart';
 import '../ui/animated_category_icons.dart';
 import '../ui/ui_template_shell.dart';
+import '../ui/ui_template_shell.dart';
 
 enum TournamentMode {
   ilBirinciligi,
@@ -213,102 +214,13 @@ class TournamentModeSwitchChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final isSchool = mode == TournamentMode.okulSporlari;
     final isAnalig = mode == TournamentMode.anadoluYildizlarLigi;
-    final spec = AppUiTemplates.active;
-    final style = spec.modeSwitchStyle;
-
-    final Color ringColor = style == ModeSwitchStyle.classicAmber
-        ? const Color(0xFFFF8F00)
-        : (style == ModeSwitchStyle.royalFrame
-            ? const Color(0xFFF59E0B)
-            : spec.accentColor);
-
-    final double radius = switch (style) {
-      ModeSwitchStyle.neonHud => 8,
-      ModeSwitchStyle.flatModern => 10,
-      ModeSwitchStyle.royalFrame => 14,
-      _ => 24,
-    };
-
-    BoxDecoration boxDec;
-    Color textColor;
-    Color arrowColor;
-
-    switch (style) {
-      case ModeSwitchStyle.classicAmber:
-        boxDec = BoxDecoration(
-          color: const Color(0xFFFF8F00).withOpacity(0.14),
-          borderRadius: BorderRadius.circular(radius),
-          border: Border.all(color: const Color(0xFFFF8F00).withOpacity(0.55), width: 1.2),
-        );
-        textColor = spec.lightHeaderText ? Colors.white : Theme.of(context).colorScheme.onSurface;
-        arrowColor = const Color(0xFFFF8F00);
-        break;
-      case ModeSwitchStyle.neonHud:
-        boxDec = BoxDecoration(
-          color: Colors.black.withOpacity(0.45),
-          borderRadius: BorderRadius.circular(radius),
-          border: Border.all(color: spec.primaryColor, width: 1.5),
-          boxShadow: [
-            BoxShadow(color: spec.primaryColor.withOpacity(0.45), blurRadius: 10),
-          ],
-        );
-        textColor = Colors.white;
-        arrowColor = spec.primaryColor;
-        break;
-      case ModeSwitchStyle.glassPill:
-        boxDec = BoxDecoration(
-          color: (spec.lightHeaderText ? Colors.white : spec.primaryColor).withOpacity(0.18),
-          borderRadius: BorderRadius.circular(radius),
-          border: Border.all(
-            color: (spec.lightHeaderText ? Colors.white : spec.primaryColor).withOpacity(0.55),
-            width: 1.2,
-          ),
-        );
-        textColor = spec.lightHeaderText ? Colors.white : Theme.of(context).colorScheme.onSurface;
-        arrowColor = spec.lightHeaderText ? Colors.white : spec.primaryColor;
-        break;
-      case ModeSwitchStyle.gradientBanner:
-        boxDec = BoxDecoration(
-          gradient: LinearGradient(colors: [spec.primaryColor, spec.accentColor]),
-          borderRadius: BorderRadius.circular(radius),
-          border: Border.all(color: Colors.white.withOpacity(0.5), width: 1.1),
-          boxShadow: [
-            BoxShadow(color: spec.primaryColor.withOpacity(0.32), blurRadius: 8),
-          ],
-        );
-        textColor = Colors.white;
-        arrowColor = Colors.white;
-        break;
-      case ModeSwitchStyle.royalFrame:
-        boxDec = BoxDecoration(
-          color: const Color(0xFF0F172A).withOpacity(0.55),
-          borderRadius: BorderRadius.circular(radius),
-          border: Border.all(color: const Color(0xFFFBBF24), width: 1.6),
-          boxShadow: [
-            BoxShadow(color: const Color(0xFFF59E0B).withOpacity(0.28), blurRadius: 8),
-          ],
-        );
-        textColor = const Color(0xFFFEF3C7);
-        arrowColor = const Color(0xFFFBBF24);
-        break;
-      case ModeSwitchStyle.flatModern:
-        boxDec = BoxDecoration(
-          color: (spec.lightHeaderText ? Colors.white : spec.primaryColor).withOpacity(0.14),
-          borderRadius: BorderRadius.circular(radius),
-          border: Border.all(
-            color: (spec.lightHeaderText ? Colors.white70 : spec.primaryColor).withOpacity(0.45),
-            width: 1.2,
-          ),
-        );
-        textColor = spec.lightHeaderText ? Colors.white : spec.primaryColor;
-        arrowColor = spec.lightHeaderText ? Colors.white : spec.primaryColor;
-        break;
-    }
+    const badgeColor = Color(0xFFFF8F00);
+    final bgColor = const Color(0xFFFF8F00).withOpacity(0.14);
 
     final chipTheme = Theme.of(context).copyWith(
       splashColor: Colors.transparent,
       highlightColor: Colors.transparent,
-      hoverColor: ringColor.withOpacity(0.08),
+      hoverColor: badgeColor.withOpacity(0.08),
       focusColor: Colors.transparent,
     );
 
@@ -316,16 +228,14 @@ class TournamentModeSwitchChip extends StatelessWidget {
       data: chipTheme,
       child: Material(
         color: Colors.transparent,
-        borderRadius: BorderRadius.circular(radius),
+        borderRadius: BorderRadius.circular(24),
         clipBehavior: Clip.antiAlias,
         child: PopupMenuButton<TournamentMode>(
           tooltip: 'Turnuva Modunu Değiştir (İl Birinciliği / Okul Sporları / Anadolu Yıldızlar Ligi)',
           initialValue: mode,
           position: PopupMenuPosition.under,
-          color: spec.forceDark ? (spec.darkCanvas ?? const Color(0xFF141E30)) : null,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(spec.cardRadius),
-            side: BorderSide(color: ringColor.withOpacity(0.55), width: 1.2),
+            borderRadius: BorderRadius.circular(16),
           ),
           onSelected: onModeChanged,
           itemBuilder: (ctx) => [
@@ -334,17 +244,16 @@ class TournamentModeSwitchChip extends StatelessWidget {
               height: 56,
               child: Row(
                 children: [
-                  AnimatedModeLogoBadge(
+                  const AnimatedModeLogoBadge(
                     modeKey: 'il',
                     size: 42,
-                    ringColor: ringColor,
+                    ringColor: Color(0xFFFF8F00),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
                       'İl Birinciliği Modu',
                       style: TextStyle(
-                        fontFamily: spec.fontFamily,
                         fontWeight: (!isSchool && !isAnalig) ? FontWeight.w900 : FontWeight.w600,
                         fontSize: 13.5,
                         color: (!isSchool && !isAnalig)
@@ -361,17 +270,16 @@ class TournamentModeSwitchChip extends StatelessWidget {
               height: 56,
               child: Row(
                 children: [
-                  AnimatedModeLogoBadge(
+                  const AnimatedModeLogoBadge(
                     modeKey: 'school',
                     size: 42,
-                    ringColor: ringColor,
+                    ringColor: Color(0xFFFF8F00),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
                       'Okul Sporları Modu',
                       style: TextStyle(
-                        fontFamily: spec.fontFamily,
                         fontWeight: isSchool ? FontWeight.w900 : FontWeight.w600,
                         fontSize: 13.5,
                         color: isSchool
@@ -388,17 +296,16 @@ class TournamentModeSwitchChip extends StatelessWidget {
               height: 56,
               child: Row(
                 children: [
-                  AnimatedModeLogoBadge(
+                  const AnimatedModeLogoBadge(
                     modeKey: 'analig',
                     size: 42,
-                    ringColor: ringColor,
+                    ringColor: Color(0xFFFF8F00),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
                       'Anadolu Yıldızlar Ligi Modu',
                       style: TextStyle(
-                        fontFamily: spec.fontFamily,
                         fontWeight: isAnalig ? FontWeight.w900 : FontWeight.w600,
                         fontSize: 13.5,
                         color: isAnalig
@@ -411,37 +318,53 @@ class TournamentModeSwitchChip extends StatelessWidget {
               ),
             ),
           ],
-          child: Container(
-            height: 40,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            decoration: boxDec,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                AnimatedModeLogoBadge(
-                  modeKey: isAnalig ? 'analig' : (isSchool ? 'school' : 'il'),
-                  size: 32,
-                  ringColor: ringColor,
-                ),
-                const SizedBox(width: 7),
-                Text(
-                  mode.chipLabel,
-                  style: TextStyle(
-                    fontFamily: spec.fontFamily,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: style == ModeSwitchStyle.neonHud ? 0.9 : 0.3,
-                    color: textColor,
+          child: Builder(
+            builder: (chipCtx) {
+              final activeSpec = AppUiTemplates.active;
+              final isDarg = activeSpec.id != 'classic';
+              return Container(
+                height: 40,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  color: isDarg ? Colors.white.withOpacity(0.14) : bgColor,
+                  borderRadius: BorderRadius.circular(isDarg ? 12 : 24),
+                  border: Border.all(
+                    color: isDarg
+                        ? Colors.white.withOpacity(0.45)
+                        : badgeColor.withOpacity(0.55),
+                    width: 1.2,
                   ),
                 ),
-                const SizedBox(width: 4),
-                Icon(
-                  Icons.keyboard_arrow_down_rounded,
-                  size: 18,
-                  color: arrowColor,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AnimatedModeLogoBadge(
+                      modeKey: isAnalig ? 'analig' : (isSchool ? 'school' : 'il'),
+                      size: 32,
+                      ringColor: isDarg ? Colors.white : badgeColor,
+                    ),
+                    const SizedBox(width: 7),
+                    Text(
+                      mode.chipLabel,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.3,
+                        color: isDarg
+                            ? Colors.white
+                            : Theme.of(chipCtx).colorScheme.onSurface,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      size: 18,
+                      color: isDarg ? Colors.white : badgeColor,
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              );
+            },
           ),
         ),
       ),

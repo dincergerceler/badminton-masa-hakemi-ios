@@ -29,6 +29,12 @@ class StorageService {
     final map = <String, Tournament>{};
     for (final cat in categories) {
       final file = await _fileForCategory(cat, filePrefix: filePrefix);
+      final tmpFile = File('${file.path}.tmp');
+      if (await tmpFile.exists()) {
+        try {
+          await tmpFile.delete();
+        } catch (_) {}
+      }
       if (await file.exists()) {
         try {
           final raw = await file.readAsString();
@@ -126,7 +132,49 @@ class StorageService {
 
   Future<void> saveCategory(Tournament t, {String filePrefix = ''}) async {
     final file = await _fileForCategory(t.category, filePrefix: filePrefix);
-    await file.writeAsString(t.toPrettyJson());
+    final parentDir = file.parent;
+    if (!await parentDir.exists()) {
+      await parentDir.create(recursive: true);
+    }
+    final payload = t.toPrettyJson();
+    final tmpFile = File('${file.path}.tmp');
+
+    try {
+      await tmpFile.writeAsString(payload, flush: true);
+      if (!await tmpFile.exists()) {
+        await file.writeAsString(payload, flush: true);
+        return;
+      }
+
+      bool renamed = false;
+      for (int attempt = 0; attempt < 4; attempt++) {
+        try {
+          if (await file.exists()) {
+            await file.delete();
+          }
+          if (await tmpFile.exists()) {
+            await tmpFile.rename(file.path);
+            renamed = true;
+            break;
+          }
+        } catch (_) {
+          await Future<void>.delayed(Duration(milliseconds: 35 * (attempt + 1)));
+        }
+      }
+
+      if (!renamed) {
+        await file.writeAsString(payload, flush: true);
+        if (await tmpFile.exists()) {
+          try {
+            await tmpFile.delete();
+          } catch (_) {}
+        }
+      }
+    } catch (_) {
+      try {
+        await file.writeAsString(payload, flush: true);
+      } catch (_) {}
+    }
   }
 
   Future<void> saveAll(Map<String, Tournament> all, {String filePrefix = ''}) async {

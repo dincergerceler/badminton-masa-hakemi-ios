@@ -1,11 +1,318 @@
+import 'dart:io';
+import 'dart:ffi' as ffi;
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../core/embedded_logos.dart';
-import 'ui_template_shell.dart';
-import 'window_fullscreen_stub.dart'
-    if (dart.library.ffi) 'window_fullscreen_win.dart';
 
-bool toggleAppFullscreenMode() => toggleAppFullscreenModePlatform();
+/// Uygulama ilk acildiginda gorunen modern, hareketli acilis introsu.
+
+bool _screenBoundsAppliedOnce = false;
+bool _isCustomFullscreen = false;
+
+int _findAppHwnd(ffi.DynamicLibrary user32) {
+  final getForegroundWindow = user32.lookupFunction<
+      ffi.IntPtr Function(),
+      int Function()>('GetForegroundWindow');
+  final getActiveWindow = user32.lookupFunction<
+      ffi.IntPtr Function(),
+      int Function()>('GetActiveWindow');
+  final findWindowW = user32.lookupFunction<
+      ffi.IntPtr Function(ffi.Pointer<ffi.Uint16>, ffi.Pointer<ffi.Uint16>),
+      int Function(ffi.Pointer<ffi.Uint16>, ffi.Pointer<ffi.Uint16>)>('FindWindowW');
+
+  int hwnd = getForegroundWindow();
+  if (hwnd != 0) return hwnd;
+  hwnd = getActiveWindow();
+  if (hwnd != 0) return hwnd;
+
+  try {
+    final kernel32 = ffi.DynamicLibrary.open('kernel32.dll');
+    final localAlloc = kernel32.lookupFunction<
+        ffi.Pointer<ffi.Uint16> Function(ffi.Uint32, ffi.IntPtr),
+        ffi.Pointer<ffi.Uint16> Function(int, int)>('LocalAlloc');
+    final localFree = kernel32.lookupFunction<
+        ffi.IntPtr Function(ffi.Pointer<ffi.Uint16>),
+        int Function(ffi.Pointer<ffi.Uint16>)>('LocalFree');
+    const title = 'Badminton Masa Hakemi - Turnuva Yönetim Ve Hakemlik Sistemi';
+    final units = title.codeUnits;
+    final ptr = localAlloc(0x0040, (units.length + 1) * 2);
+    if (ptr.address != 0) {
+      for (int i = 0; i < units.length; i++) {
+        ptr[i] = units[i];
+      }
+      ptr[units.length] = 0;
+      hwnd = findWindowW(ffi.nullptr, ptr);
+      localFree(ptr);
+    }
+  } catch (_) {}
+  return hwnd;
+}
+
+void _ensureNativeTitlebar(int hwnd, ffi.DynamicLibrary user32) {
+  try {
+    final getWindowLongPtrW = user32.lookupFunction<
+        ffi.IntPtr Function(ffi.IntPtr, ffi.Int32),
+        int Function(int, int)>('GetWindowLongPtrW');
+    final setWindowLongPtrW = user32.lookupFunction<
+        ffi.IntPtr Function(ffi.IntPtr, ffi.Int32, ffi.IntPtr),
+        int Function(int, int, int)>('SetWindowLongPtrW');
+    final setWindowPos = user32.lookupFunction<
+        ffi.Int32 Function(
+          ffi.IntPtr,
+          ffi.IntPtr,
+          ffi.Int32,
+          ffi.Int32,
+          ffi.Int32,
+          ffi.Int32,
+          ffi.Uint32,
+        ),
+        int Function(int, int, int, int, int, int, int)>('SetWindowPos');
+
+    const int gwlStyle = -16;
+    const int wsOverlappedWindow = 0x00CF0000;
+    final int wsPopup = uncheckedInt(0x80000000);
+
+    final currentStyle = getWindowLongPtrW(hwnd, gwlStyle);
+    final nextStyle = (currentStyle & ~wsPopup) | wsOverlappedWindow;
+    setWindowLongPtrW(hwnd, gwlStyle, nextStyle);
+
+    // SWP_FRAMECHANGED | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE
+    const int swpFlags = 0x0020 | 0x0004 | 0x0200 | 0x0010 | 0x0002 | 0x0001;
+    setWindowPos(hwnd, 0, 0, 0, 0, 0, swpFlags);
+  } catch (_) {}
+}
+
+int uncheckedInt(int v) => v.toSigned(64);
+
+void _applyTrueFullscreenOnLaunch() {
+  if (!Platform.isWindows || _screenBoundsAppliedOnce) return;
+  try {
+    final user32 = ffi.DynamicLibrary.open('user32.dll');
+    final kernel32 = ffi.DynamicLibrary.open('kernel32.dll');
+
+    final getSystemMetrics = user32.lookupFunction<
+        ffi.Int32 Function(ffi.Int32),
+        int Function(int)>('GetSystemMetrics');
+    final setWindowPos = user32.lookupFunction<
+        ffi.Int32 Function(
+          ffi.IntPtr,
+          ffi.IntPtr,
+          ffi.Int32,
+          ffi.Int32,
+          ffi.Int32,
+          ffi.Int32,
+          ffi.Uint32,
+        ),
+        int Function(int, int, int, int, int, int, int)>('SetWindowPos');
+    final showWindow = user32.lookupFunction<
+        ffi.Int32 Function(ffi.IntPtr, ffi.Int32),
+        int Function(int, int)>('ShowWindow');
+
+    final int screenWidth = getSystemMetrics(0); // SM_CXSCREEN
+    final int screenHeight = getSystemMetrics(1); // SM_CYSCREEN
+    if (screenWidth <= 0 || screenHeight <= 0) return;
+
+    final int hwnd = _findAppHwnd(user32);
+    if (hwnd == 0) return;
+
+    try {
+      const title = 'Badminton Masa Hakemi - Turnuva Yönetim Ve Hakemlik Sistemi';
+      final localAlloc = kernel32.lookupFunction<
+          ffi.Pointer<ffi.Uint16> Function(ffi.Uint32, ffi.IntPtr),
+          ffi.Pointer<ffi.Uint16> Function(int, int)>('LocalAlloc');
+      final localFree = kernel32.lookupFunction<
+          ffi.IntPtr Function(ffi.Pointer<ffi.Uint16>),
+          int Function(ffi.Pointer<ffi.Uint16>)>('LocalFree');
+      final setWindowTextW = user32.lookupFunction<
+          ffi.Int32 Function(ffi.IntPtr, ffi.Pointer<ffi.Uint16>),
+          int Function(int, ffi.Pointer<ffi.Uint16>)>('SetWindowTextW');
+
+      final units = title.codeUnits;
+      final ptr = localAlloc(0x0040, (units.length + 1) * 2);
+      if (ptr.address != 0) {
+        for (int i = 0; i < units.length; i++) {
+          ptr[i] = units[i];
+        }
+        ptr[units.length] = 0;
+        setWindowTextW(hwnd, ptr);
+        localFree(ptr);
+      }
+    } catch (_) {}
+
+    // Windows yerel baslik cubugunu (Title Bar) aktif tut ve pencereyi en uygun pencereli boyutta ac
+    _ensureNativeTitlebar(hwnd, user32);
+    showWindow(hwnd, 1); // SW_SHOWNORMAL
+
+    final int winW = (screenWidth * 0.92).round().clamp(1120, screenWidth);
+    final int winH = (screenHeight * 0.88).round().clamp(680, screenHeight);
+    final int posX = ((screenWidth - winW) / 2).round().clamp(0, screenWidth);
+    final int posY = ((screenHeight - winH) / 2).round().clamp(0, screenHeight);
+
+    const int swpNoZOrder = 0x0004;
+    const int swpNoActivate = 0x0010;
+    setWindowPos(
+      hwnd,
+      0,
+      posX,
+      posY,
+      winW,
+      winH,
+      swpNoZOrder | swpNoActivate,
+    );
+    _isCustomFullscreen = false;
+    _screenBoundsAppliedOnce = true;
+  } catch (_) {}
+}
+
+final class _SavedWinRect extends ffi.Struct {
+  @ffi.Int32()
+  external int left;
+  @ffi.Int32()
+  external int top;
+  @ffi.Int32()
+  external int right;
+  @ffi.Int32()
+  external int bottom;
+}
+
+int? _savedWinX;
+int? _savedWinY;
+int? _savedWinW;
+int? _savedWinH;
+
+void _captureCurrentWindowRect(int hwnd, ffi.DynamicLibrary user32) {
+  try {
+    final calloc = ffi.DynamicLibrary.open('kernel32.dll').lookupFunction<
+        ffi.Pointer<ffi.Uint8> Function(ffi.Uint32, ffi.IntPtr),
+        ffi.Pointer<ffi.Uint8> Function(int, int)>('LocalAlloc');
+    final localFree = ffi.DynamicLibrary.open('kernel32.dll').lookupFunction<
+        ffi.IntPtr Function(ffi.Pointer<ffi.Uint8>),
+        int Function(ffi.Pointer<ffi.Uint8>)>('LocalFree');
+    final getWindowRect = user32.lookupFunction<
+        ffi.Int32 Function(ffi.IntPtr, ffi.Pointer<_SavedWinRect>),
+        int Function(int, ffi.Pointer<_SavedWinRect>)>('GetWindowRect');
+
+    final mem = calloc(0x0040, ffi.sizeOf<_SavedWinRect>());
+    if (mem.address != 0) {
+      final rectPtr = mem.cast<_SavedWinRect>();
+      if (getWindowRect(hwnd, rectPtr) != 0) {
+        final r = rectPtr.ref;
+        final w = r.right - r.left;
+        final h = r.bottom - r.top;
+        if (w >= 400 && h >= 300) {
+          _savedWinX = r.left;
+          _savedWinY = r.top;
+          _savedWinW = w;
+          _savedWinH = h;
+        }
+      }
+      localFree(mem);
+    }
+  } catch (_) {}
+}
+
+bool toggleAppFullscreenMode() {
+  if (!Platform.isWindows) return _isCustomFullscreen;
+  try {
+    final user32 = ffi.DynamicLibrary.open('user32.dll');
+    final getSystemMetrics = user32.lookupFunction<
+        ffi.Int32 Function(ffi.Int32),
+        int Function(int)>('GetSystemMetrics');
+    final getWindowLongPtrW = user32.lookupFunction<
+        ffi.IntPtr Function(ffi.IntPtr, ffi.Int32),
+        int Function(int, int)>('GetWindowLongPtrW');
+    final setWindowLongPtrW = user32.lookupFunction<
+        ffi.IntPtr Function(ffi.IntPtr, ffi.Int32, ffi.IntPtr),
+        int Function(int, int, int)>('SetWindowLongPtrW');
+    final setWindowPos = user32.lookupFunction<
+        ffi.Int32 Function(
+          ffi.IntPtr,
+          ffi.IntPtr,
+          ffi.Int32,
+          ffi.Int32,
+          ffi.Int32,
+          ffi.Int32,
+          ffi.Uint32,
+        ),
+        int Function(int, int, int, int, int, int, int)>('SetWindowPos');
+    final showWindow = user32.lookupFunction<
+        ffi.Int32 Function(ffi.IntPtr, ffi.Int32),
+        int Function(int, int)>('ShowWindow');
+
+    final int hwnd = _findAppHwnd(user32);
+    if (hwnd == 0) return _isCustomFullscreen;
+
+    const int gwlStyle = -16;
+    const int wsOverlappedWindow = 0x00CF0000;
+    const int wsCaption = 0x00C00000;
+    const int wsThickFrame = 0x00040000;
+    const int wsMinimizeBox = 0x00020000;
+    const int wsMaximizeBox = 0x00010000;
+    const int wsSysMenu = 0x00080000;
+    final int wsPopup = uncheckedInt(0x80000000);
+
+    const int swpNoZOrder = 0x0004;
+    const int swpNoActivate = 0x0010;
+    const int swpFrameChanged = 0x0020;
+
+    final nextFullscreen = !_isCustomFullscreen;
+    if (nextFullscreen) {
+      _captureCurrentWindowRect(hwnd, user32);
+      showWindow(hwnd, 1); // SW_SHOWNORMAL onceki boyutu sabitlemek icin
+
+      final int screenW = getSystemMetrics(0);
+      final int screenH = getSystemMetrics(1);
+
+      final currentStyle = getWindowLongPtrW(hwnd, gwlStyle);
+      final borderlessStyle = (currentStyle &
+              ~(wsCaption | wsThickFrame | wsMinimizeBox | wsMaximizeBox | wsSysMenu)) |
+          wsPopup;
+      setWindowLongPtrW(hwnd, gwlStyle, borderlessStyle);
+
+      setWindowPos(
+        hwnd,
+        0,
+        0,
+        0,
+        screenW > 0 ? screenW : 1920,
+        screenH > 0 ? screenH : 1080,
+        swpNoZOrder | swpNoActivate | swpFrameChanged,
+      );
+    } else {
+      final currentStyle = getWindowLongPtrW(hwnd, gwlStyle);
+      final restoredStyle = (currentStyle & ~wsPopup) | wsOverlappedWindow;
+      setWindowLongPtrW(hwnd, gwlStyle, restoredStyle);
+
+      final int screenWidth = getSystemMetrics(0);
+      final int screenHeight = getSystemMetrics(1);
+      final int fallbackW = screenWidth > 0 ? (screenWidth * 0.92).round().clamp(1120, screenWidth) : 1280;
+      final int fallbackH = screenHeight > 0 ? (screenHeight * 0.88).round().clamp(680, screenHeight) : 800;
+      final int fallbackX = screenWidth > 0 ? ((screenWidth - fallbackW) / 2).round().clamp(0, screenWidth) : 80;
+      final int fallbackY = screenHeight > 0 ? ((screenHeight - fallbackH) / 2).round().clamp(0, screenHeight) : 50;
+
+      final int targetX = _savedWinX ?? fallbackX;
+      final int targetY = _savedWinY ?? fallbackY;
+      final int targetW = _savedWinW ?? fallbackW;
+      final int targetH = _savedWinH ?? fallbackH;
+
+      setWindowPos(
+        hwnd,
+        0,
+        targetX,
+        targetY,
+        targetW,
+        targetH,
+        swpNoZOrder | swpNoActivate | swpFrameChanged,
+      );
+      showWindow(hwnd, 1); // SW_SHOWNORMAL
+    }
+
+    _isCustomFullscreen = nextFullscreen;
+    return _isCustomFullscreen;
+  } catch (_) {
+    return _isCustomFullscreen;
+  }
+}
 
 class SplashIntroScreen extends StatefulWidget {
   final VoidCallback onFinished;
@@ -122,7 +429,7 @@ class _SplashIntroScreenState extends State<SplashIntroScreen>
 
     _mainCtrl.forward();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      applyTrueFullscreenOnLaunchPlatform();
+      _applyTrueFullscreenOnLaunch();
     });
   }
 
@@ -143,271 +450,264 @@ class _SplashIntroScreenState extends State<SplashIntroScreen>
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final screenW = MediaQuery.of(context).size.width;
-    final isMobile = screenW < 600;
 
-    final uiSpec = AppUiTemplates.active;
-    final bool useCustomIntro = uiSpec.id != 'classic';
-    final Color bgTop = useCustomIntro
-        ? uiSpec.headerGradient.first
-        : (isDark ? const Color(0xFF070B14) : const Color(0xFF062C30));
-    final Color bgMid = useCustomIntro
-        ? (uiSpec.darkCanvas ??
-            Color.lerp(uiSpec.primaryColor, const Color(0xFF0A0F1E), 0.72)!)
-        : (isDark ? const Color(0xFF10192D) : const Color(0xFF0A4D52));
-    final Color bgBot = useCustomIntro
-        ? Color.lerp(uiSpec.headerGradient.last, Colors.black, 0.55)!
-        : (isDark ? const Color(0xFF0A0816) : const Color(0xFF041C24));
-    final Color accent = useCustomIntro
-        ? uiSpec.primaryColor
-        : (isDark ? scheme.primary : const Color(0xFF26E2B3));
-    final Color accent2 = useCustomIntro
-        ? uiSpec.accentColor
-        : (isDark ? scheme.secondary : const Color(0xFF00B4D8));
-
-    final double logoH = isMobile ? 46.0 : 66.0;
-    final double divSpace = isMobile ? 10.0 : 18.0;
+    final Color bgTop = isDark ? const Color(0xFF070B14) : const Color(0xFF062C30);
+    final Color bgMid = isDark ? const Color(0xFF10192D) : const Color(0xFF0A4D52);
+    final Color bgBot = isDark ? const Color(0xFF0A0816) : const Color(0xFF041C24);
+    final Color accent = isDark ? scheme.primary : const Color(0xFF26E2B3);
+    final Color accent2 = isDark ? scheme.secondary : const Color(0xFF00B4D8);
 
     return Scaffold(
-      body: SafeArea(
-        child: GestureDetector(
-          onTap: _finish,
-          child: AnimatedBuilder(
-            animation: Listenable.merge([_mainCtrl, _pulseCtrl]),
-            builder: (context, _) {
-              return Opacity(
-                opacity: _exitFade.value,
-                child: SizedBox.expand(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [bgTop, bgMid, bgBot],
+      body: GestureDetector(
+        onTap: _finish,
+        child: AnimatedBuilder(
+          animation: Listenable.merge([_mainCtrl, _pulseCtrl]),
+          builder: (context, _) {
+            return Opacity(
+              opacity: _exitFade.value,
+              child: SizedBox.expand(
+                child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [bgTop, bgMid, bgBot],
+                  ),
+                ),
+                child: Stack(
+                  children: [
+                    // Hareketli arka plan saha cizgileri ve isik halkalari
+                    Positioned.fill(
+                      child: CustomPaint(
+                        painter: _IntroBackgroundPainter(
+                          progress: _mainCtrl.value,
+                          pulse: _pulseCtrl.value,
+                          accent: accent,
+                          accent2: accent2
+                        ),
                       ),
                     ),
-                    child: Stack(
-                      children: [
-                        Positioned.fill(
-                          child: CustomPaint(
-                            painter: _IntroBackgroundPainter(
-                              progress: _mainCtrl.value,
-                              pulse: _pulseCtrl.value,
-                              accent: accent,
-                              accent2: accent2,
-                              introStyle: uiSpec.introStyle,
-                            ),
-                          ),
-                        ),
-                        Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 640),
-                            child: Padding(
-                              padding: EdgeInsets.symmetric(horizontal: isMobile ? 18 : 28),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  SizedBox(
-                                    height: isMobile ? 52 : 64,
-                                    width: isMobile ? 220 : 260,
-                                    child: CustomPaint(
-                                      painter: _ShuttleArcPainter(
-                                        t: _shuttleFlight.value,
-                                        accent: accent,
-                                      ),
-                                    ),
+
+                    // Merkez icerik
+                    Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 640),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 28),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              // Ucan tuy top (shuttlecock) animasyonu
+                              SizedBox(
+                                height: 64,
+                                width: 260,
+                                child: CustomPaint(
+                                  painter: _ShuttleArcPainter(
+                                    t: _shuttleFlight.value,
+                                    accent: accent,
                                   ),
-                                  const SizedBox(height: 6),
-                                  Opacity(
-                                    opacity: _logoOpacity.value,
-                                    child: Transform.scale(
-                                      scale: _logoScale.value,
-                                      child: FittedBox(
-                                        fit: BoxFit.scaleDown,
-                                        child: Container(
-                                          padding: EdgeInsets.symmetric(
-                                            horizontal: isMobile ? 14 : 22,
-                                            vertical: isMobile ? 10 : 14,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+
+                              // GSB ve TBF Logolari (cam efektli kart icinde)
+                              Opacity(
+                                opacity: _logoOpacity.value,
+                                child: Transform.scale(
+                                  scale: _logoScale.value,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 22,
+                                      vertical: 14,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white.withOpacity(0.95),
+                                      borderRadius: BorderRadius.circular(22),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: accent.withOpacity(
+                                            0.28 + 0.16 * _pulseCtrl.value,
                                           ),
-                                          decoration: BoxDecoration(
-                                            color: Colors.white.withOpacity(0.95),
-                                            borderRadius: BorderRadius.circular(22),
-                                            boxShadow: [
-                                              BoxShadow(
-                                                color: accent.withOpacity(
-                                                  0.28 + 0.16 * _pulseCtrl.value,
-                                                ),
-                                                blurRadius: 28,
-                                                spreadRadius: 2,
-                                              ),
-                                              BoxShadow(
-                                                color: Colors.black.withOpacity(0.32),
-                                                blurRadius: 18,
-                                                offset: const Offset(0, 8),
-                                              ),
-                                            ],
-                                          ),
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Image.memory(
-                                                kGsbLogoBytes,
-                                                height: logoH,
-                                                fit: BoxFit.contain,
-                                                filterQuality: FilterQuality.medium,
-                                              ),
-                                              Container(
-                                                width: 1.5,
-                                                height: logoH * 0.72,
-                                                margin: EdgeInsets.symmetric(
-                                                  horizontal: divSpace,
-                                                ),
-                                                color: Colors.black12,
-                                              ),
-                                              Image.asset(
-                                                'assets/images/tbf_logo.png',
-                                                height: logoH + 2,
-                                                fit: BoxFit.contain,
-                                                errorBuilder: (_, __, ___) => Icon(
-                                                  Icons.emoji_events_rounded,
-                                                  size: logoH * 0.85,
-                                                  color: accent,
-                                                ),
-                                              ),
-                                              if (widget.showSchoolLogo || widget.showAnaligMode) ...[
-                                                Container(
-                                                  width: 1.5,
-                                                  height: logoH * 0.72,
-                                                  margin: EdgeInsets.symmetric(
-                                                    horizontal: divSpace,
-                                                  ),
-                                                  color: Colors.black12,
-                                                ),
-                                                Image.memory(
-                                                  widget.showAnaligMode
-                                                      ? kAnaligLogoBytes
-                                                      : kOkulSporlariLogoBytes,
-                                                  height: logoH,
-                                                  fit: BoxFit.contain,
-                                                  filterQuality: FilterQuality.medium,
-                                                ),
-                                              ],
-                                            ],
-                                          ),
+                                          blurRadius: 28,
+                                          spreadRadius: 2,
                                         ),
-                                      ),
-                                    ),
-                                  ),
-                                  SizedBox(height: isMobile ? 20 : 28),
-                                  SlideTransition(
-                                    position: _titleSlide,
-                                    child: Opacity(
-                                      opacity: _titleOpacity.value,
-                                      child: Text(
-                                        'BADMİNTON MASA HAKEMİ',
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(
-                                          color: Colors.white,
-                                          fontSize: isMobile ? 22 : 30,
-                                          fontWeight: FontWeight.w900,
-                                          letterSpacing: isMobile ? 1.2 : 2.0,
-                                          shadows: [
-                                            Shadow(
-                                              color: accent.withOpacity(0.55),
-                                              blurRadius: 14,
-                                            ),
-                                          ],
+                                        BoxShadow(
+                                          color: Colors.black.withOpacity(0.32),
+                                          blurRadius: 18,
+                                          offset: const Offset(0, 8),
                                         ),
-                                      ),
+                                      ],
                                     ),
-                                  ),
-                                  const SizedBox(height: 10),
-                                  Opacity(
-                                    opacity: _subtitleOpacity.value,
-                                    child: Text(
-                                      widget.showAnaligMode
-                                          ? 'Anadolu Yıldızlar Ligi Modu  •  Turnuva Yönetim ve Hakemlik Sistemi'
-                                          : (widget.showSchoolLogo
-                                              ? 'Okul Sporları Modu  •  Turnuva Yönetim ve Hakemlik Sistemi'
-                                              : 'Turnuva Yönetim ve Hakemlik Sistemi  •  Sürüm 2.0'),
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                        color: Colors.white.withOpacity(0.82),
-                                        fontSize: isMobile ? 12.5 : 14,
-                                        fontWeight: FontWeight.w500,
-                                        letterSpacing: 0.6,
-                                      ),
-                                    ),
-                                  ),
-                                  SizedBox(height: isMobile ? 22 : 30),
-                                  SizedBox(
-                                    width: isMobile ? 220 : 260,
-                                    child: Column(
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        ClipRRect(
-                                          borderRadius: BorderRadius.circular(10),
-                                          child: Container(
-                                            height: 5,
-                                            color: Colors.white.withOpacity(0.14),
-                                            alignment: Alignment.centerLeft,
-                                            child: FractionallySizedBox(
-                                              widthFactor: _progressAnim.value.clamp(0.0, 1.0),
-                                              child: Container(
-                                                decoration: BoxDecoration(
-                                                  gradient: LinearGradient(
-                                                    colors: [accent, accent2],
-                                                  ),
-                                                  borderRadius: BorderRadius.circular(10),
-                                                ),
-                                              ),
-                                            ),
+                                        Image.memory(
+                                          kGsbLogoBytes,
+                                          height: 66,
+                                          fit: BoxFit.contain,
+                                          filterQuality: FilterQuality.medium,
+                                        ),
+                                        Container(
+                                          width: 1.5,
+                                          height: 48,
+                                          margin: const EdgeInsets.symmetric(
+                                            horizontal: 18,
+                                          ),
+                                          color: Colors.black12,
+                                        ),
+                                        Image.asset(
+                                          'assets/images/tbf_logo.png',
+                                          height: 68,
+                                          fit: BoxFit.contain,
+                                          errorBuilder: (_, __, ___) => Icon(
+                                            Icons.emoji_events_rounded,
+                                            size: 56,
+                                            color: accent,
                                           ),
                                         ),
-                                        const SizedBox(height: 10),
-                                        Opacity(
-                                          opacity: _subtitleOpacity.value,
-                                          child: Text(
-                                            'Geliştirici: Dinçer GERÇELER',
-                                            style: TextStyle(
-                                              color: Colors.white.withOpacity(0.62),
-                                              fontSize: 12,
-                                              letterSpacing: 0.6,
+                                        if (widget.showSchoolLogo || widget.showAnaligMode) ...[
+                                          Container(
+                                            width: 1.5,
+                                            height: 48,
+                                            margin: const EdgeInsets.symmetric(
+                                              horizontal: 18,
                                             ),
+                                            color: Colors.black12,
                                           ),
+                                          Image.memory(
+                                            widget.showAnaligMode
+                                                ? kAnaligLogoBytes
+                                                : kOkulSporlariLogoBytes,
+                                            height: 66,
+                                            fit: BoxFit.contain,
+                                            filterQuality: FilterQuality.medium,
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+
+                              const SizedBox(height: 28),
+
+                              // Baslik (isik suzmesi efektli)
+                              SlideTransition(
+                                position: _titleSlide,
+                                child: Opacity(
+                                  opacity: _titleOpacity.value,
+                                  child: Text(
+                                    'BADMİNTON MASA HAKEMİ',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 30,
+                                      fontWeight: FontWeight.w900,
+                                      letterSpacing: 2.0,
+                                      shadows: [
+                                        Shadow(
+                                          color: accent.withOpacity(0.55),
+                                          blurRadius: 14,
                                         ),
                                       ],
                                     ),
                                   ),
-                                ],
+                                ),
                               ),
-                            ),
+
+                              const SizedBox(height: 10),
+
+                              // Alt baslik
+                              Opacity(
+                                opacity: _subtitleOpacity.value,
+                                child: Text(
+                                  widget.showAnaligMode
+                                      ? 'Anadolu Yıldızlar Ligi Modu  •  Turnuva Yönetim ve Hakemlik Sistemi'
+                                      : (widget.showSchoolLogo
+                                          ? 'Okul Sporları Modu  •  Turnuva Yönetim ve Hakemlik Sistemi'
+                                          : 'Turnuva Yönetim ve Hakemlik Sistemi  •  Sürüm 2.0'),
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: Colors.white.withOpacity(0.82),
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w500,
+                                    letterSpacing: 0.8,
+                                  ),
+                                ),
+                              ),
+
+                              const SizedBox(height: 30),
+
+                              // Modern yukleme cubugu
+                              SizedBox(
+                                width: 260,
+                                child: Column(
+                                  children: [
+                                    ClipRRect(
+                                      borderRadius: BorderRadius.circular(10),
+                                      child: Container(
+                                        height: 5,
+                                        color: Colors.white.withOpacity(0.14),
+                                        alignment: Alignment.centerLeft,
+                                        child: FractionallySizedBox(
+                                          widthFactor: _progressAnim.value.clamp(0.0, 1.0),
+                                          child: Container(
+                                            decoration: BoxDecoration(
+                                              gradient: LinearGradient(
+                                                colors: [accent, accent2],
+                                              ),
+                                              borderRadius: BorderRadius.circular(10),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Opacity(
+                                      opacity: _subtitleOpacity.value,
+                                      child: Text(
+                                        'Geliştirici: Dinçer GERÇELER',
+                                        style: TextStyle(
+                                          color: Colors.white.withOpacity(0.62),
+                                          fontSize: 12,
+                                          letterSpacing: 0.6,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        Positioned(
-                          right: 16,
-                          bottom: 14,
-                          child: Opacity(
-                            opacity: 0.72,
-                            child: TextButton.icon(
-                              onPressed: _finish,
-                              style: TextButton.styleFrom(
-                                foregroundColor: Colors.white,
-                              ),
-                              icon: const Icon(Icons.skip_next_rounded, size: 18),
-                              label: const Text(
-                                'Geç',
-                                style: TextStyle(fontSize: 12.5),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
+
+                    // Sag altta "Gec" ipucu
+                    Positioned(
+                      right: 20,
+                      bottom: 16,
+                      child: Opacity(
+                        opacity: 0.55,
+                        child: TextButton.icon(
+                          onPressed: _finish,
+                          style: TextButton.styleFrom(
+                            foregroundColor: Colors.white,
+                          ),
+                          icon: const Icon(Icons.skip_next_rounded, size: 18),
+                          label: const Text(
+                            'Geç',
+                            style: TextStyle(fontSize: 12.5),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              );
-            },
-          ),
+              ),
+              ),
+            );
+          },
         ),
       ),
     );
@@ -419,14 +719,12 @@ class _IntroBackgroundPainter extends CustomPainter {
   final double pulse;
   final Color accent;
   final Color accent2;
-  final IntroVisualStyle introStyle;
 
   _IntroBackgroundPainter({
     required this.progress,
     required this.pulse,
     required this.accent,
     required this.accent2,
-    this.introStyle = IntroVisualStyle.classicCourt,
   });
 
   @override
@@ -435,87 +733,7 @@ class _IntroBackgroundPainter extends CustomPainter {
     final h = size.height;
     final center = Offset(w / 2, h / 2);
 
-    if (introStyle == IntroVisualStyle.cyberGrid) {
-      final gridPaint = Paint()
-        ..color = accent.withOpacity(0.14)
-        ..strokeWidth = 1.0;
-      const step = 44.0;
-      final shift = (progress * step * 2) % step;
-      for (double x = -step; x < w + step; x += step) {
-        canvas.drawLine(Offset(x + shift, 0), Offset(x + shift, h), gridPaint);
-      }
-      for (double y = -step; y < h + step; y += step) {
-        canvas.drawLine(Offset(0, y + shift), Offset(w, y + shift), gridPaint);
-      }
-      final scanY = (progress * h * 1.4) % h;
-      canvas.drawLine(
-        Offset(0, scanY),
-        Offset(w, scanY),
-        Paint()
-          ..color = accent2.withOpacity(0.45)
-          ..strokeWidth = 2.4,
-      );
-    } else if (introStyle == IntroVisualStyle.galaxyStars) {
-      final starPaint = Paint()..color = Colors.white;
-      for (int i = 0; i < 42; i++) {
-        final sx = ((i * 197.3) % 1.0) * w;
-        final sy = ((i * 83.7 + progress * 0.12) % 1.0) * h;
-        final tw = 0.35 + 0.65 * math.sin((progress * 4 * math.pi) + i).abs();
-        starPaint.color = (i % 3 == 0 ? accent2 : Colors.white).withOpacity(tw * 0.85);
-        canvas.drawCircle(Offset(sx, sy), (i % 4 == 0 ? 2.4 : 1.3), starPaint);
-      }
-    } else if (introStyle == IntroVisualStyle.auroraWaves) {
-      for (int b = 0; b < 3; b++) {
-        final path = Path();
-        final baseY = h * (0.22 + b * 0.25);
-        path.moveTo(0, baseY);
-        for (double x = 0; x <= w; x += 40) {
-          final dy = math.sin((x / w * 2.5 * math.pi) + progress * 2 * math.pi + b) * 34;
-          path.lineTo(x, baseY + dy);
-        }
-        canvas.drawPath(
-          path,
-          Paint()
-            ..color = (b.isEven ? accent : accent2).withOpacity(0.18)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 28
-            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 18),
-        );
-      }
-    } else if (introStyle == IntroVisualStyle.royalSpotlight) {
-      for (int s = 0; s < 2; s++) {
-        final origin = Offset(s == 0 ? 0 : w, 0);
-        final sweepX = s == 0
-            ? w * (0.35 + 0.25 * math.sin(progress * 2 * math.pi))
-            : w * (0.65 - 0.25 * math.sin(progress * 2 * math.pi));
-        final beam = Path()
-          ..moveTo(origin.dx, origin.dy)
-          ..lineTo(sweepX - 110, h)
-          ..lineTo(sweepX + 110, h)
-          ..close();
-        canvas.drawPath(
-          beam,
-          Paint()..color = accent2.withOpacity(0.08 + 0.04 * pulse),
-        );
-      }
-    } else if (introStyle == IntroVisualStyle.geometricPrism) {
-      canvas.save();
-      canvas.translate(w / 2, h / 2);
-      canvas.rotate(progress * math.pi * 0.6);
-      for (int k = 1; k <= 4; k++) {
-        final sz = k * 95.0 + pulse * 14;
-        final rect = Rect.fromCenter(center: Offset.zero, width: sz, height: sz);
-        canvas.drawRect(
-          rect,
-          Paint()
-            ..color = (k.isEven ? accent : accent2).withOpacity(0.15)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.6,
-        );
-      }
-      canvas.restore();
-    }
-
+    // 1. Yumusak isik halkalari
     final glow1 = Paint()
       ..shader = RadialGradient(
         colors: [
@@ -525,6 +743,7 @@ class _IntroBackgroundPainter extends CustomPainter {
       ).createShader(Rect.fromCircle(center: center, radius: size.shortestSide * 0.65));
     canvas.drawCircle(center, size.shortestSide * 0.65, glow1);
 
+    // 2. Genisleyen ince cemberler
     for (int i = 0; i < 3; i++) {
       final r = (size.shortestSide * (0.24 + i * 0.14)) * (0.85 + 0.25 * progress);
       final ringPaint = Paint()
@@ -534,6 +753,7 @@ class _IntroBackgroundPainter extends CustomPainter {
       canvas.drawCircle(center, r, ringPaint);
     }
 
+    // 3. Minimalist badminton sahasi cizgileri (perspektif hissi)
     final courtPaint = Paint()
       ..color = Colors.white.withOpacity(0.06)
       ..style = PaintingStyle.stroke
@@ -551,11 +771,13 @@ class _IntroBackgroundPainter extends CustomPainter {
       RRect.fromRectAndRadius(courtRect, const Radius.circular(18)),
       courtPaint,
     );
+    // Orta file cizgisi
     canvas.drawLine(
       Offset(marginX, size.height / 2),
       Offset(size.width - marginX, size.height / 2),
       courtPaint,
     );
+    // Dikey servis cizgisi
     canvas.drawLine(
       Offset(size.width / 2, marginY),
       Offset(size.width / 2, size.height - marginY),
@@ -590,6 +812,7 @@ class _ShuttleArcPainter extends CustomPainter {
       );
     }
 
+    // Isikli ucus izi
     final trailPath = Path();
     const steps = 36;
     final maxStep = (steps * t).round().clamp(1, steps);
@@ -613,6 +836,7 @@ class _ShuttleArcPainter extends CustomPainter {
         ..strokeCap = StrokeCap.round,
     );
 
+    // Tuy top (shuttlecock) ikonu
     final pos = eval(t);
     final prev = eval((t - 0.03).clamp(0.0, 1.0));
     final angle = math.atan2(pos.dy - prev.dy, pos.dx - prev.dx);
@@ -621,6 +845,7 @@ class _ShuttleArcPainter extends CustomPainter {
     canvas.translate(pos.dx, pos.dy);
     canvas.rotate(angle);
 
+    // Tuy kismi (arkaya dogru)
     final featherPath = Path()
       ..moveTo(-14, -7)
       ..lineTo(-2, -3)
@@ -631,6 +856,7 @@ class _ShuttleArcPainter extends CustomPainter {
       featherPath,
       Paint()..color = Colors.white.withOpacity(0.92),
     );
+    // Kirmizi serit
     canvas.drawLine(
       const Offset(-2, -3.2),
       const Offset(-2, 3.2),
@@ -638,6 +864,7 @@ class _ShuttleArcPainter extends CustomPainter {
         ..color = const Color(0xFFE53935)
         ..strokeWidth = 1.6,
     );
+    // Mantar baslik (onde)
     canvas.drawCircle(
       const Offset(2, 0),
       4.2,

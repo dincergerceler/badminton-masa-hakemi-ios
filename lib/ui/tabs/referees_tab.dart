@@ -6,6 +6,7 @@ import '../../core/badminton_core.dart';
 import '../../core/pdf_service.dart';
 import '../../core/tr_upper_formatter.dart';
 import '../../core/ios_export_helper.dart';
+import '../ui_template_shell.dart';
 
 class RefereesTab extends StatefulWidget {
   final Tournament tournament;
@@ -173,7 +174,7 @@ class _RefereesTabState extends State<RefereesTab> {
         if (matchedTur.isEmpty) matchedTur = upTur;
       }
 
-      final tc = colAt(2).replaceAll(RegExp(r'\s+'), '');
+      final tc = colAt(2).replaceAll(RegExp(r'\D+'), '');
       final rawIban = colAt(3);
       final iban = rawIban.isEmpty ? '' : fmtIban(rawIban);
       final tel = colAt(4).trim();
@@ -182,10 +183,11 @@ class _RefereesTabState extends State<RefereesTab> {
       final gsbRaw = trUpper(colAt(7));
       final gsb = gsbRaw == 'EVET' || gsbRaw == '1' || gsbRaw == 'VAR' || gsbRaw == 'TRUE';
 
+      // Oncelikle ad-soyad eslesmesine bak; ayni TC baska isimle gelirse uzerine yazma
       int existingIdx = -1;
       for (int i = 0; i < widget.tournament.hakemler.length; i++) {
         final h = widget.tournament.hakemler[i];
-        if ((tc.isNotEmpty && h.tc.trim() == tc) || trUpper(h.ad.trim()) == ad) {
+        if (trUpper(h.ad.trim()) == ad) {
           existingIdx = i;
           break;
         }
@@ -224,185 +226,41 @@ class _RefereesTabState extends State<RefereesTab> {
   }
 
   Future<void> _importRefereesExcelDialog() async {
-    final pasteCtrl = TextEditingController();
-
-    await showDialog<void>(
+    final result = await showDialog<Map<String, int>>(
       context: context,
-      builder: (ctx) {
-        final dlgW = (MediaQuery.of(ctx).size.width - 32).clamp(280.0, 540.0);
-        return AlertDialog(
-          insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-          title: const Text("Excel'den Hakem Listesi Ekle"),
-          content: SizedBox(
-            width: dlgW,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    "İki kolay yöntemden birini kullanabilirsiniz:\n"
-                    '1) Daha önce dışa aktardığınız veya Excel\'de "CSV UTF-8" olarak kaydettiğiniz dosyayı seçin.\n'
-                    "2) Excel/Notlar satırlarını kopyalayıp doğrudan aşağıdaki kutuya yapıştırın.",
-                    style: TextStyle(fontSize: 12),
-                  ),
-                  const SizedBox(height: 8),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.surfaceContainerHighest.withOpacity(0.45),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Text(
-                      "Sütun Sırası:\nAD SOYAD  |  HAKEMLİK TÜRÜ  |  T.C. KİMLİK NO  |  IBAN  |  TELEFON  |  YOL ÜCRETİ  |  SEANS  |  GSB",
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.tonalIcon(
-                      onPressed: () async {
-                        final res = await FilePicker.platform.pickFiles(
-                          dialogTitle: "Excel / CSV Hakem Dosyası Seç",
-                          type: FileType.any,
-                          withData: true,
-                        );
-                        if (res == null || res.files.isEmpty) return;
-                        try {
-                          final picked = res.files.single;
-                          final List<int> bytes;
-                          if (picked.path != null && picked.path!.isNotEmpty) {
-                            bytes = await File(picked.path!).readAsBytes();
-                          } else if (picked.bytes != null) {
-                            bytes = picked.bytes!;
-                          } else {
-                            return;
-                          }
-                          final text = _decodeTurkishBytes(bytes);
-                          final result = _parseAndMergeReferees(text);
-                          final added = result['added'] ?? 0;
-                          final updated = result['updated'] ?? 0;
-                          if (added > 0 || updated > 0) {
-                            widget.onChanged();
-                          }
-                          if (ctx.mounted) Navigator.pop(ctx);
-                          if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  "Aktarım tamamlandı: $added yeni hakem eklendi, $updated mevcut hakem güncellendi.",
-                                ),
-                              ),
-                            );
-                          }
-                        } catch (e) {
-                          if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('Dosya okunamadı: $e')),
-                            );
-                          }
-                        }
-                      },
-                      icon: const Icon(Icons.folder_open),
-                      label: const Text("Cihazdan CSV / TXT Dosyası Seç"),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: pasteCtrl,
-                    maxLines: 6,
-                    decoration: const InputDecoration(
-                      labelText: "Veya Kopyaladığınız Satırları Buraya Yapıştırın",
-                      hintText: "DİNÇER GERÇELER;İl Hakemi;11111111111;TR...;05...;MUDANYA;2;EVET",
-                      alignLabelWithHint: true,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text("Kapat")),
-            FilledButton.icon(
-              onPressed: () {
-                if (pasteCtrl.text.trim().isEmpty) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text("Lütfen önce satır yapıştırın veya yukarıdan dosya seçin.")),
-                  );
-                  return;
-                }
-                final result = _parseAndMergeReferees(pasteCtrl.text);
-                final added = result['added'] ?? 0;
-                final updated = result['updated'] ?? 0;
-                if (added > 0 || updated > 0) {
-                  widget.onChanged();
-                }
-                Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      "Aktarım tamamlandı: $added yeni hakem eklendi, $updated mevcut hakem güncellendi.",
-                    ),
-                  ),
-                );
-              },
-              icon: const Icon(Icons.playlist_add_check),
-              label: const Text("Yapıştırılanları Ekle"),
-            ),
-          ],
-        );
-      },
+      builder: (_) => _ImportRefereesDialog(
+        decodeTurkishBytes: _decodeTurkishBytes,
+        onImportText: _parseAndMergeReferees,
+      ),
     );
 
-    pasteCtrl.dispose();
+    if (result != null && mounted) {
+      final addedCount = result['added'] ?? 0;
+      final updatedCount = result['updated'] ?? 0;
+      if (addedCount > 0 || updatedCount > 0) {
+        widget.onChanged();
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            "Aktarım tamamlandı: $addedCount yeni hakem eklendi, $updatedCount mevcut hakem güncellendi.",
+          ),
+        ),
+      );
+    }
   }
 
   Future<void> _bulkAssignSeansDialog(List<RefereeEntry> selectedList) async {
-    final ctrl = TextEditingController();
-    final ok = await showDialog<bool>(
+    final val = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Görevlilere Toplu Seans Ata (${selectedList.length} Hakem)'),
-        content: SizedBox(
-          width: (MediaQuery.of(ctx).size.width - 48).clamp(260.0, 360.0),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                "Seçili (görevli) tüm hakemlere aynı seans sayısını tek seferde atayabilirsiniz.",
-                style: TextStyle(fontSize: 12),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: ctrl,
-                autofocus: true,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: "Seans Sayısı (Boş = Temizle)",
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text("İptal")),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text("Uygula"),
-          ),
-        ],
-      ),
+      builder: (_) => _BulkSeansDialog(count: selectedList.length),
     );
-    if (ok == true) {
-      final val = ctrl.text.trim();
+    if (val != null) {
       for (final h in selectedList) {
         h.seans = val;
       }
-      widget.onChanged();
       if (mounted) {
+        widget.onChanged();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -414,7 +272,6 @@ class _RefereesTabState extends State<RefereesTab> {
         );
       }
     }
-    ctrl.dispose();
   }
 
   Future<void> _confirmResetAssignedReferees(int assignedCount) async {
@@ -450,8 +307,8 @@ class _RefereesTabState extends State<RefereesTab> {
       for (final h in widget.tournament.hakemler) {
         h.sec = false;
       }
-      widget.onChanged();
       if (mounted) {
+        widget.onChanged();
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text("Tüm görevli hakem seçimleri sıfırlandı.")),
         );
@@ -494,8 +351,8 @@ class _RefereesTabState extends State<RefereesTab> {
       for (final h in widget.tournament.hakemler) {
         h.seans = '';
       }
-      widget.onChanged();
       if (mounted) {
+        widget.onChanged();
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text("Tüm hakemlerin seans bilgileri sıfırlandı.")),
         );
@@ -534,8 +391,8 @@ class _RefereesTabState extends State<RefereesTab> {
 
     if (confirmed == true) {
       widget.tournament.hakemler.clear();
-      widget.onChanged();
       if (mounted) {
+        widget.onChanged();
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text("Tüm hakem bilgileri sıfırlandı.")),
         );
@@ -544,141 +401,11 @@ class _RefereesTabState extends State<RefereesTab> {
   }
 
   Future<void> _editReferee({RefereeEntry? existing, int? index}) async {
-    final adCtrl = TextEditingController(text: existing?.ad ?? '');
-    final tcCtrl = TextEditingController(text: existing?.tc ?? '');
-    final ibanCtrl = TextEditingController(text: existing?.iban ?? '');
-    final telCtrl = TextEditingController(text: existing?.tel ?? '');
-    final seansCtrl = TextEditingController(text: existing?.seans ?? '');
-    final yolCtrl = TextEditingController(text: existing?.yol ?? '');
-    String tur = trUpper(existing?.tur ?? '').trim();
-    bool gsb = existing?.gsb ?? false;
-
-    final baseTypes = kHakemTurleri
-        .map((e) => trUpper(e).trim())
-        .where((e) => e.isNotEmpty)
-        .toSet()
-        .toList();
-    if (tur.isNotEmpty && !baseTypes.contains(tur)) {
-      baseTypes.add(tur);
-    }
-
-    final ok = await showDialog<bool>(
+    final entry = await showDialog<RefereeEntry>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlg) => AlertDialog(
-          insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-          title: Text(existing == null ? "Yeni Hakem Ekle" : "Hakem Düzenle"),
-          content: SizedBox(
-            width: (MediaQuery.of(ctx).size.width - 32).clamp(280.0, 440.0),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextField(
-                    inputFormatters: [TrUpperCaseFormatter()],
-                    controller: adCtrl,
-                    decoration: const InputDecoration(labelText: "Ad Soyad"),
-                  ),
-                  const SizedBox(height: 10),
-                  DropdownButtonFormField<String?>(
-                    value: tur.isEmpty ? null : tur,
-                    hint: const Text("Hakemlik Türü Seçiniz"),
-                    decoration: const InputDecoration(labelText: "Hakemlik Türü"),
-                    items: baseTypes
-                        .map((e) => DropdownMenuItem<String?>(value: e, child: Text(e)))
-                        .toList(),
-                    onChanged: (v) => setDlg(() => tur = (v ?? '').trim()),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    inputFormatters: [TrUpperCaseFormatter()],
-                    controller: tcCtrl,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: "T.C. Kimlik No"),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    inputFormatters: [TrUpperCaseFormatter()],
-                    controller: ibanCtrl,
-                    decoration: const InputDecoration(labelText: "IBAN (TR...)"),
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          inputFormatters: [TrUpperCaseFormatter()],
-                          controller: telCtrl,
-                          keyboardType: TextInputType.phone,
-                          decoration: const InputDecoration(labelText: "Telefon"),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TextField(
-                          inputFormatters: [TrUpperCaseFormatter()],
-                          controller: seansCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(labelText: "Seans Sayısı"),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    inputFormatters: [TrUpperCaseFormatter()],
-                    controller: yolCtrl,
-                    decoration: const InputDecoration(
-                      labelText: "Yol Ücreti (Örn: MUDANYA, İNEGÖL)",
-                    ),
-                  ),
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: gsb,
-                    onChanged: (v) => setDlg(() => gsb = v ?? false),
-                    title: const Text("GSB Personeli"),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text("İptal")),
-            FilledButton(
-              onPressed: () {
-                if (!tcOk(tcCtrl.text)) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text("T.C. Kimlik numarası geçersiz!")),
-                  );
-                  return;
-                }
-                if (!ibanOk(ibanCtrl.text)) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text("IBAN formatı geçersiz (TR + 24 rakam olmalı)!")),
-                  );
-                  return;
-                }
-                Navigator.pop(ctx, true);
-              },
-              child: const Text("Kaydet"),
-            ),
-          ],
-        ),
-      ),
+      builder: (_) => _EditRefereeDialog(existing: existing),
     );
-
-    if (ok == true) {
-      final entry = RefereeEntry(
-        ad: trUpper(adCtrl.text.trim()),
-        tur: trUpper(tur),
-        tc: tcCtrl.text.trim(),
-        iban: fmtIban(ibanCtrl.text),
-        tel: telCtrl.text.trim(),
-        seans: seansCtrl.text.trim(),
-        yol: trUpper(yolCtrl.text.trim()),
-        gsb: gsb,
-        sec: existing?.sec ?? false,
-      );
+    if (entry != null && mounted) {
       if (index == null) {
         widget.tournament.hakemler.add(entry);
       } else {
@@ -686,12 +413,6 @@ class _RefereesTabState extends State<RefereesTab> {
       }
       widget.onChanged();
     }
-    adCtrl.dispose();
-    tcCtrl.dispose();
-    ibanCtrl.dispose();
-    telCtrl.dispose();
-    seansCtrl.dispose();
-    yolCtrl.dispose();
   }
 
   @override
@@ -1139,6 +860,458 @@ class _InlineSeansFieldState extends State<_InlineSeansField> {
           padding: EdgeInsets.zero,
           icon: const Icon(Icons.add_circle_outline, size: 21),
           onPressed: () => _step(1),
+        ),
+      ],
+    );
+  }
+}
+
+
+class _ImportRefereesDialog extends StatefulWidget {
+  final String Function(List<int> bytes) decodeTurkishBytes;
+  final Map<String, int> Function(String rawText) onImportText;
+
+  const _ImportRefereesDialog({
+    required this.decodeTurkishBytes,
+    required this.onImportText,
+  });
+
+  @override
+  State<_ImportRefereesDialog> createState() => _ImportRefereesDialogState();
+}
+
+class _ImportRefereesDialogState extends State<_ImportRefereesDialog> {
+  late final TextEditingController _pasteCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _pasteCtrl = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _pasteCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dlgW = (MediaQuery.of(context).size.width - 32).clamp(280.0, 540.0);
+    return AlertDialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      title: const Text("Excel'den Hakem Listesi Ekle"),
+      content: SizedBox(
+        width: dlgW,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                "İki kolay yöntemden birini kullanabilirsiniz:\n"
+                '1) Daha önce dışa aktardığınız veya Excel\'de "CSV UTF-8" olarak kaydettiğiniz dosyayı seçin.\n'
+                "2) Excel/Notlar satırlarını kopyalayıp doğrudan aşağıdaki kutuya yapıştırın.",
+                style: TextStyle(fontSize: 12),
+              ),
+              const SizedBox(height: 8),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest.withOpacity(0.45),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Text(
+                  "Sütun Sırası:\nAD SOYAD  |  HAKEMLİK TÜRÜ  |  T.C. KİMLİK NO  |  IBAN  |  TELEFON  |  YOL ÜCRETİ  |  SEANS  |  GSB",
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+                ),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.tonalIcon(
+                  onPressed: () async {
+                    final res = await FilePicker.platform.pickFiles(
+                      dialogTitle: "Excel / CSV Hakem Dosyası Seç",
+                      type: FileType.any,
+                      withData: true,
+                    );
+                    if (res == null || res.files.isEmpty) return;
+                    try {
+                      final picked = res.files.single;
+                      final List<int> bytes;
+                      if (picked.path != null && picked.path!.isNotEmpty) {
+                        bytes = await File(picked.path!).readAsBytes();
+                      } else if (picked.bytes != null) {
+                        bytes = picked.bytes!;
+                      } else {
+                        return;
+                      }
+                      final text = widget.decodeTurkishBytes(bytes);
+                      final result = widget.onImportText(text);
+                      if (mounted) Navigator.pop(context, result);
+                    } catch (e) {
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Dosya okunamadı: $e')),
+                        );
+                      }
+                    }
+                  },
+                  icon: const Icon(Icons.folder_open),
+                  label: const Text("Cihazdan CSV / TXT Dosyası Seç"),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _pasteCtrl,
+                maxLines: 6,
+                decoration: const InputDecoration(
+                  labelText: "Veya Kopyaladığınız Satırları Buraya Yapıştırın",
+                  hintText: "DİNÇER GERÇELER;İl Hakemi;11111111111;TR...;05...;MUDANYA;2;EVET",
+                  alignLabelWithHint: true,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text("Kapat")),
+        FilledButton.icon(
+          onPressed: () {
+            if (_pasteCtrl.text.trim().isEmpty) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text("Lütfen önce satır yapıştırın veya yukarıdan dosya seçin.")),
+              );
+              return;
+            }
+            final result = widget.onImportText(_pasteCtrl.text);
+            Navigator.pop(context, result);
+          },
+          icon: const Icon(Icons.playlist_add_check),
+          label: const Text("Yapıştırılanları Ekle"),
+        ),
+      ],
+    );
+  }
+}
+
+class _BulkSeansDialog extends StatefulWidget {
+  final int count;
+
+  const _BulkSeansDialog({required this.count});
+
+  @override
+  State<_BulkSeansDialog> createState() => _BulkSeansDialogState();
+}
+
+class _BulkSeansDialogState extends State<_BulkSeansDialog> {
+  late final TextEditingController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text('Görevlilere Toplu Seans Ata (${widget.count} Hakem)'),
+      content: SizedBox(
+        width: (MediaQuery.of(context).size.width - 48).clamp(260.0, 360.0),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              "Seçili (görevli) tüm hakemlere aynı seans sayısını tek seferde atayabilirsiniz.",
+              style: TextStyle(fontSize: 12),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _ctrl,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: "Seans Sayısı (Boş = Temizle)",
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text("İptal")),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, _ctrl.text.trim()),
+          child: const Text("Uygula"),
+        ),
+      ],
+    );
+  }
+}
+
+class _EditRefereeDialog extends StatefulWidget {
+  final RefereeEntry? existing;
+
+  const _EditRefereeDialog({this.existing});
+
+  @override
+  State<_EditRefereeDialog> createState() => _EditRefereeDialogState();
+}
+
+class _EditRefereeDialogState extends State<_EditRefereeDialog> {
+  late final TextEditingController _adCtrl;
+  late final TextEditingController _tcCtrl;
+  late final TextEditingController _ibanCtrl;
+  late final TextEditingController _telCtrl;
+  late final TextEditingController _seansCtrl;
+  late final TextEditingController _yolCtrl;
+  late String _tur;
+  late bool _gsb;
+
+  @override
+  void initState() {
+    super.initState();
+    final e = widget.existing;
+    _adCtrl = TextEditingController(text: e?.ad ?? '');
+    _tcCtrl = TextEditingController(text: e?.tc ?? '');
+    _ibanCtrl = TextEditingController(text: e?.iban ?? '');
+    _telCtrl = TextEditingController(text: e?.tel ?? '');
+    _seansCtrl = TextEditingController(text: e?.seans ?? '');
+    _yolCtrl = TextEditingController(text: e?.yol ?? '');
+    _tur = trUpper(e?.tur ?? '').trim();
+    _gsb = e?.gsb ?? false;
+  }
+
+  @override
+  void dispose() {
+    _adCtrl.dispose();
+    _tcCtrl.dispose();
+    _ibanCtrl.dispose();
+    _telCtrl.dispose();
+    _seansCtrl.dispose();
+    _yolCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final spec = AppUiTemplates.active;
+    final isDarg = spec.id != 'classic';
+    final baseTypes = kHakemTurleri
+        .map((e) => trUpper(e).trim())
+        .where((e) => e.isNotEmpty)
+        .toSet()
+        .toList();
+    if (_tur.isNotEmpty && !baseTypes.contains(_tur)) {
+      baseTypes.add(_tur);
+    }
+
+    return AlertDialog(
+      backgroundColor: isDarg ? spec.surfaceColor : null,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: isDarg ? BorderSide(color: spec.borderColor, width: 1.2) : BorderSide.none,
+      ),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      title: Row(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: isDarg ? spec.softTintBg : Theme.of(context).colorScheme.primaryContainer,
+              borderRadius: BorderRadius.circular(10),
+              border: isDarg ? Border.all(color: spec.softTintBorder) : null,
+            ),
+            child: Icon(
+              widget.existing == null ? Icons.person_add_alt_1_rounded : Icons.edit_rounded,
+              size: 18,
+              color: isDarg ? spec.primaryButtonBg : Theme.of(context).colorScheme.primary,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              widget.existing == null ? "Yeni Hakem Ekle" : "Hakem Düzenle",
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 16.5,
+                color: isDarg ? spec.textPrimaryColor : null,
+              ),
+            ),
+          ),
+        ],
+      ),
+      content: SizedBox(
+        width: (MediaQuery.of(context).size.width - 32).clamp(280.0, 440.0),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                inputFormatters: [TrUpperCaseFormatter()],
+                controller: _adCtrl,
+                decoration: const InputDecoration(
+                  labelText: "Ad Soyad",
+                  prefixIcon: Icon(Icons.person_outline_rounded, size: 19),
+                ),
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String?>(
+                value: _tur.isEmpty ? null : _tur,
+                dropdownColor: isDarg ? spec.surfaceColor : null,
+                borderRadius: BorderRadius.circular(14),
+                hint: const Text("Hakemlik Türü Seçiniz"),
+                decoration: const InputDecoration(
+                  labelText: "Hakemlik Türü",
+                  prefixIcon: Icon(Icons.verified_user_outlined, size: 19),
+                ),
+                items: baseTypes
+                    .map((e) => DropdownMenuItem<String?>(
+                          value: e,
+                          child: Text(
+                            e,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              color: isDarg ? spec.textPrimaryColor : null,
+                            ),
+                          ),
+                        ))
+                    .toList(),
+                onChanged: (v) => setState(() => _tur = (v ?? '').trim()),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                inputFormatters: [TrUpperCaseFormatter()],
+                controller: _tcCtrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: "T.C. Kimlik No",
+                  prefixIcon: Icon(Icons.badge_outlined, size: 19),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                inputFormatters: [TrUpperCaseFormatter()],
+                controller: _ibanCtrl,
+                decoration: const InputDecoration(
+                  labelText: "IBAN (TR...)",
+                  prefixIcon: Icon(Icons.account_balance_wallet_outlined, size: 19),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      inputFormatters: [TrUpperCaseFormatter()],
+                      controller: _telCtrl,
+                      keyboardType: TextInputType.phone,
+                      decoration: const InputDecoration(
+                        labelText: "Telefon",
+                        prefixIcon: Icon(Icons.phone_outlined, size: 18),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TextField(
+                      inputFormatters: [TrUpperCaseFormatter()],
+                      controller: _seansCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: "Seans Sayısı",
+                        prefixIcon: Icon(Icons.confirmation_number_outlined, size: 18),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                inputFormatters: [TrUpperCaseFormatter()],
+                controller: _yolCtrl,
+                decoration: const InputDecoration(
+                  labelText: "Yol Ücreti (Örn: MUDANYA, İNEGÖL)",
+                  prefixIcon: Icon(Icons.directions_bus_outlined, size: 19),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Container(
+                decoration: BoxDecoration(
+                  color: isDarg ? spec.subPanelColor : null,
+                  borderRadius: BorderRadius.circular(14),
+                  border: isDarg ? Border.all(color: spec.borderColor) : null,
+                ),
+                child: CheckboxListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+                  activeColor: isDarg ? spec.primaryButtonBg : null,
+                  value: _gsb,
+                  onChanged: (v) => setState(() => _gsb = v ?? false),
+                  title: Text(
+                    "GSB Personeli",
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: isDarg ? spec.textPrimaryColor : null,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text("İptal"),
+        ),
+        FilledButton(
+          style: isDarg
+              ? FilledButton.styleFrom(
+                  backgroundColor: spec.primaryButtonBg,
+                  foregroundColor: spec.primaryButtonFg,
+                )
+              : null,
+          onPressed: () {
+            if (!tcOk(_tcCtrl.text)) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text("T.C. Kimlik numarası geçersiz!")),
+              );
+              return;
+            }
+            if (!ibanOk(_ibanCtrl.text)) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text("IBAN formatı geçersiz (TR + 24 rakam olmalı)!")),
+              );
+              return;
+            }
+            Navigator.pop(
+              context,
+              RefereeEntry(
+                ad: trUpper(_adCtrl.text.trim()),
+                tur: trUpper(_tur),
+                tc: _tcCtrl.text.trim(),
+                iban: fmtIban(_ibanCtrl.text),
+                tel: _telCtrl.text.trim(),
+                seans: _seansCtrl.text.trim(),
+                yol: trUpper(_yolCtrl.text.trim()),
+                gsb: _gsb,
+                sec: widget.existing?.sec ?? false,
+              ),
+            );
+          },
+          child: const Text("Kaydet"),
         ),
       ],
     );

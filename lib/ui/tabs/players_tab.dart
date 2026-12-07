@@ -19,6 +19,7 @@ class PlayersTab extends StatefulWidget {
     this.mode = TournamentMode.ilBirinciligi,
   });
 
+  /// Secili moda ait tum kategori havuzlarini (kura bekleyen sporcu/takimlar ve seri basi atamalari) disa aktarir.
   static Map<String, dynamic> exportSessionsForMode(TournamentMode mode) {
     final prefix = '${mode.name}::';
     final out = <String, dynamic>{};
@@ -31,6 +32,7 @@ class PlayersTab extends StatefulWidget {
     return out;
   }
 
+  /// Secili moda ait kategori havuzlarini yedekten geri yukler.
   static void importSessionsForMode(
     TournamentMode mode,
     Map<String, dynamic>? raw,
@@ -46,12 +48,14 @@ class PlayersTab extends StatefulWidget {
     });
   }
 
+  /// Secili modun bellek ici havuz oturumlarini temizler.
   static void clearSessionsForMode(TournamentMode mode) {
     final prefix = '${mode.name}::';
     _PlayersTabState._sessionsByCategory
         .removeWhere((key, _) => key.startsWith(prefix));
   }
 
+  /// Tum modlarin havuz oturumlarini otomatik disk kaydi icin disa aktarir.
   static Map<String, dynamic> exportAllSessions() {
     final out = <String, dynamic>{};
     _PlayersTabState._sessionsByCategory.forEach((key, session) {
@@ -62,6 +66,7 @@ class PlayersTab extends StatefulWidget {
     return out;
   }
 
+  /// Tum modlarin havuz oturumlarini disk kaydindan geri yukler.
   static void importAllSessions(Map<String, dynamic>? raw) {
     _PlayersTabState._sessionsByCategory.clear();
     if (raw == null) return;
@@ -143,6 +148,7 @@ class _PlayersTabState extends State<PlayersTab> {
   bool get _showPoolPanel => _session.showPoolPanel;
   set _showPoolPanel(bool v) => _session.showPoolPanel = v;
 
+  /// Il modunda havuzdaki + gruplara yerlesmis tum sporculari tek listede dondurur.
   List<({String ad, String kulup, String antrenor, String? kura, bool inPool, int? poolIdx})>
       _allIlPlayers() {
     final t = widget.tournament;
@@ -256,6 +262,7 @@ class _PlayersTabState extends State<PlayersTab> {
     final removed = _drawPool.removeAt(poolIdx);
     final key =
         '${(removed['ad'] ?? '').trim().toUpperCase()}||${(removed['kulup'] ?? '').trim().toUpperCase()}';
+    // Baska ayni kayit yoksa seri basi isaretini temizle
     final stillExists = _drawPool.any(
       (e) =>
           '${(e['ad'] ?? '').trim().toUpperCase()}||${(e['kulup'] ?? '').trim().toUpperCase()}' ==
@@ -272,6 +279,8 @@ class _PlayersTabState extends State<PlayersTab> {
     setState(() {});
   }
 
+  /// Tum modlarda (Il Birinciligi, Okul Sporlari, Anadolu Yildizlar Ligi)
+  /// Sporcu / Takim Havuzunu temizlemek icin onay penceresi acar.
   Future<void> _confirmClearPool() async {
     final poolCount = _drawPool.length;
     final placedCount = _countPlacedEntries();
@@ -280,6 +289,7 @@ class _PlayersTabState extends State<PlayersTab> {
     final entityLabel = _isSchoolMode ? 'takım' : 'sporcu';
     final poolTitle = _isSchoolMode ? 'Takım Havuzunu Temizle' : 'Sporcu Havuzunu Temizle';
 
+    // Donus degeri: 'all' -> havuz + gruplar (tam temizlik), 'pool' -> sadece kura bekleyen havuz
     final action = await showDialog<String>(
       context: context,
       barrierDismissible: false,
@@ -295,11 +305,11 @@ class _PlayersTabState extends State<PlayersTab> {
         content: Text(
           poolCount > 0 && placedCount > 0
               ? 'Havuzda kura bekleyen $poolCount $entityLabel ve gruplara yerleşmiş $placedCount $entityLabel bulunuyor.\n\n'
-                '• Evet, Tümünü Temizle: Hem havuzdaki hem gruplardaki tüm kayıtlar silinir.\n'
-                '• Sadece Kura Bekleyenleri Sil: Yalnızca kura bekleyen $poolCount $entityLabel silinir.'
+                '• Evet, Tümünü Temizle: Hem havuzdaki hem gruplardaki tüm kayıtlar (kadro ve maçlar dahil) eksiksiz silinir.\n'
+                '• Sadece Kura Bekleyenleri Sil: Yalnızca kura bekleyen $poolCount $entityLabel silinir, gruplar korunur.'
               : (poolCount > 0
                   ? 'Havuzdaki $poolCount $entityLabel tamamen temizlenecek.\n\nDevam etmek istediğinize emin misiniz?'
-                  : 'Gruplara yerleşmiş $placedCount $entityLabel görünüyor.\n\n'
+                  : 'Havuz listesinde gruplara yerleşmiş $placedCount $entityLabel görünüyor.\n\n'
                     'Tümünü (havuz + gruplar + kadrolar) tamamen temizlemek istediğinize emin misiniz?'),
         ),
         actions: [
@@ -315,7 +325,7 @@ class _PlayersTabState extends State<PlayersTab> {
               ),
               onPressed: () => Navigator.pop(ctx, 'pool'),
               icon: const Icon(Icons.hourglass_disabled_rounded, size: 18),
-              label: const Text('Sadece Bekleyenleri Sil'),
+              label: const Text('Sadece Kura Bekleyenleri Sil'),
             ),
           FilledButton.icon(
             style: FilledButton.styleFrom(
@@ -376,6 +386,9 @@ class _PlayersTabState extends State<PlayersTab> {
 
   bool get _isSchoolMode => widget.mode.isTeamMode;
   String get _storeCat => widget.mode.storeKey(widget.tournament.category);
+
+  String get _entitySingular => _isSchoolMode ? 'Okul Takımı' : 'Sporcu';
+  String get _entityPlural => _isSchoolMode ? 'Takımlar' : 'Sporcular';
   String get _orgLabel => _isSchoolMode ? 'Okul / İl' : 'Kulüp / İl';
 
   void _syncRosterToTournamentSlot(String code, SchoolTeamRoster roster) {
@@ -416,46 +429,40 @@ class _PlayersTabState extends State<PlayersTab> {
     final added = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
         title: Text(_isSchoolMode ? 'Kura Havuzuna Okul Takımı Ekle' : 'Kura Havuzuna Sporcu Ekle'),
-        content: SizedBox(
-          width: (MediaQuery.of(ctx).size.width - 32).clamp(280.0, 420.0),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  inputFormatters: [TrUpperCaseFormatter()],
-                  controller: nameCtrl,
-                  autofocus: true,
-                  decoration: InputDecoration(
-                    labelText: _isSchoolMode
-                        ? 'Okul / Takım Adı (örn. TOPHANE MTAL)'
-                        : 'Sporcu Adı Soyadı',
-                    border: const OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  inputFormatters: [TrUpperCaseFormatter()],
-                  controller: orgCtrl,
-                  decoration: InputDecoration(
-                    labelText: _orgLabel,
-                    border: const OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  inputFormatters: [TrUpperCaseFormatter()],
-                  controller: coachCtrl,
-                  decoration: InputDecoration(
-                    labelText: _isSchoolMode ? 'Antrenör / İdareci' : 'Antrenör',
-                    border: const OutlineInputBorder(),
-                  ),
-                ),
-              ],
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+                inputFormatters: [TrUpperCaseFormatter()],
+              controller: nameCtrl,
+              autofocus: true,
+              decoration: InputDecoration(
+                labelText: _isSchoolMode
+                    ? 'Okul / Takım Adı (örn. TOPHANE MTAL)'
+                    : 'Sporcu Adı Soyadı',
+                border: const OutlineInputBorder(),
+              ),
             ),
-          ),
+            const SizedBox(height: 10),
+            TextField(
+                inputFormatters: [TrUpperCaseFormatter()],
+              controller: orgCtrl,
+              decoration: InputDecoration(
+                labelText: _orgLabel,
+                border: const OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+                inputFormatters: [TrUpperCaseFormatter()],
+              controller: coachCtrl,
+              decoration: InputDecoration(
+                labelText: _isSchoolMode ? 'Antrenör / İdareci' : 'Antrenör',
+                border: const OutlineInputBorder(),
+              ),
+            ),
+          ],
         ),
         actions: [
           TextButton(
@@ -474,7 +481,7 @@ class _PlayersTabState extends State<PlayersTab> {
               Navigator.pop(ctx, true);
             },
             icon: const Icon(Icons.add),
-            label: const Text('Havuza Ekle'),
+            label: const Text('Havuz Listesine Ekle'),
           ),
         ],
       ),
@@ -506,6 +513,8 @@ class _PlayersTabState extends State<PlayersTab> {
     ];
     final rosterText = cleanPlayers.join(', ');
 
+    // Takim yalnizca havuza (kura bekleyen listeye) eklenir;
+    // kullanici "Kura Cek" diyene kadar hicbir gruba yerlestirilmez.
     _drawPool.add({
       'ad': cleanTeam,
       'kulup': cleanKulup,
@@ -532,205 +541,202 @@ class _PlayersTabState extends State<PlayersTab> {
       final ok = await showDialog<bool>(
         context: context,
         builder: (ctx) => StatefulBuilder(
-          builder: (innerCtx, setDialogState) {
-            final mq = MediaQuery.of(innerCtx);
-            final isMobile = mq.size.width < 600;
-            final dlgW = (mq.size.width - (isMobile ? 20 : 48)).clamp(290.0, 540.0);
-            return AlertDialog(
-              insetPadding: EdgeInsets.symmetric(horizontal: isMobile ? 10 : 24, vertical: 14),
-              title: const Text('Okul Takımı ve Sporcu Ekle', style: TextStyle(fontSize: 16)),
-              content: SizedBox(
-                width: dlgW,
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      TextField(
-                        inputFormatters: [TrUpperCaseFormatter()],
-                        controller: teamCtrl,
-                        focusNode: teamFocus,
-                        autofocus: true,
-                        textInputAction: TextInputAction.next,
-                        onSubmitted: (_) => kulupFocus.requestFocus(),
-                        decoration: const InputDecoration(
-                          labelText: 'Okul / Takım Adı',
-                          hintText: 'Örn: TOPHANE MTAL',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
+          builder: (innerCtx, setDialogState) => AlertDialog(
+            title: const Text('Toplu Okul Takımı ve Sporcu Aktar'),
+            content: SizedBox(
+              width: 540,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TextField(
+                      inputFormatters: [TrUpperCaseFormatter()],
+                      controller: teamCtrl,
+                      focusNode: teamFocus,
+                      autofocus: true,
+                      textInputAction: TextInputAction.next,
+                      onSubmitted: (_) => kulupFocus.requestFocus(),
+                      decoration: const InputDecoration(
+                        labelText: 'Okul / Takım Adı',
+                        hintText: 'Örn: TOPHANE MTAL',
+                        border: OutlineInputBorder(),
+                        isDense: true,
                       ),
-                      const SizedBox(height: 8),
-                      TextField(
-                        inputFormatters: [TrUpperCaseFormatter()],
-                        controller: kulupCtrl,
-                        focusNode: kulupFocus,
-                        textInputAction: TextInputAction.next,
-                        onSubmitted: (_) => antrenorFocus.requestFocus(),
-                        decoration: const InputDecoration(
-                          labelText: 'Kulüp / İl',
-                          hintText: 'Örn: BURSA',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      inputFormatters: [TrUpperCaseFormatter()],
+                      controller: kulupCtrl,
+                      focusNode: kulupFocus,
+                      textInputAction: TextInputAction.next,
+                      onSubmitted: (_) => antrenorFocus.requestFocus(),
+                      decoration: const InputDecoration(
+                        labelText: 'Kulüp / İl',
+                        hintText: 'Örn: BURSA',
+                        border: OutlineInputBorder(),
+                        isDense: true,
                       ),
-                      const SizedBox(height: 8),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            inputFormatters: [TrUpperCaseFormatter()],
+                            controller: antrenorCtrl,
+                            focusNode: antrenorFocus,
+                            textInputAction: TextInputAction.next,
+                            onSubmitted: (_) => antrenor2Focus.requestFocus(),
+                            decoration: const InputDecoration(
+                              labelText: 'Antrenör / İdareci',
+                              hintText: 'Örn: AHMET YILMAZ',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: TextField(
+                            inputFormatters: [TrUpperCaseFormatter()],
+                            controller: antrenor2Ctrl,
+                            focusNode: antrenor2Focus,
+                            textInputAction: TextInputAction.next,
+                            onSubmitted: (_) => playerFocuses[0].requestFocus(),
+                            decoration: const InputDecoration(
+                              labelText: 'Antrenör / İdareci 2',
+                              hintText: 'İsteğe bağlı 2. idareci',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    const Text(
+                      'Takım Sporcuları (En fazla 8 sporcu):',
+                      style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5),
+                    ),
+                    const SizedBox(height: 6),
+                    for (int row = 0; row < 4; row++) ...[
                       Row(
                         children: [
-                          Expanded(
-                            child: TextField(
-                              inputFormatters: [TrUpperCaseFormatter()],
-                              controller: antrenorCtrl,
-                              focusNode: antrenorFocus,
-                              textInputAction: TextInputAction.next,
-                              onSubmitted: (_) => antrenor2Focus.requestFocus(),
-                              decoration: const InputDecoration(
-                                labelText: '1. Antrenör / İdareci',
-                                border: OutlineInputBorder(),
-                                isDense: true,
+                          for (int col = 0; col < 2; col++) ...[
+                            if (col > 0) const SizedBox(width: 8),
+                            Expanded(
+                              child: Builder(
+                                builder: (fieldCtx) {
+                                  final pIdx = row * 2 + col;
+                                  return TextField(
+                                    inputFormatters: [TrUpperCaseFormatter()],
+                                    controller: playerCtrls[pIdx],
+                                    focusNode: playerFocuses[pIdx],
+                                    textInputAction: pIdx < 7
+                                        ? TextInputAction.next
+                                        : TextInputAction.done,
+                                    onSubmitted: (_) {
+                                      if (pIdx < 7) {
+                                        playerFocuses[pIdx + 1].requestFocus();
+                                      }
+                                    },
+                                    decoration: InputDecoration(
+                                      labelText: '${pIdx + 1}. Sporcu',
+                                      border: const OutlineInputBorder(),
+                                      isDense: true,
+                                    ),
+                                  );
+                                },
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: TextField(
-                              inputFormatters: [TrUpperCaseFormatter()],
-                              controller: antrenor2Ctrl,
-                              focusNode: antrenor2Focus,
-                              textInputAction: TextInputAction.next,
-                              onSubmitted: (_) => playerFocuses[0].requestFocus(),
-                              decoration: const InputDecoration(
-                                labelText: '2. Antrenör / İdareci',
-                                border: OutlineInputBorder(),
-                                isDense: true,
-                              ),
-                            ),
-                          ),
+                          ],
                         ],
                       ),
-                      const SizedBox(height: 10),
-                      const Text(
-                        'Takım Sporcuları (En fazla 8 sporcu):',
-                        style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5),
-                      ),
-                      const SizedBox(height: 6),
-                      for (int row = 0; row < 4; row++) ...[
-                        Row(
-                          children: [
-                            for (int col = 0; col < 2; col++) ...[
-                              if (col > 0) const SizedBox(width: 8),
-                              Expanded(
-                                child: Builder(
-                                  builder: (fieldCtx) {
-                                    final pIdx = row * 2 + col;
-                                    return TextField(
-                                      inputFormatters: [TrUpperCaseFormatter()],
-                                      controller: playerCtrls[pIdx],
-                                      focusNode: playerFocuses[pIdx],
-                                      textInputAction: pIdx < 7
-                                          ? TextInputAction.next
-                                          : TextInputAction.done,
-                                      onSubmitted: (_) {
-                                        if (pIdx < 7) {
-                                          playerFocuses[pIdx + 1].requestFocus();
-                                        }
-                                      },
-                                      decoration: InputDecoration(
-                                        labelText: '${pIdx + 1}. Sporcu',
-                                        border: const OutlineInputBorder(),
-                                        isDense: true,
-                                      ),
-                                    );
-                                  },
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                        if (row < 3) const SizedBox(height: 6),
-                      ],
-                      const SizedBox(height: 10),
-                      const Divider(),
-                      const Text(
-                        'Çoklu Satır Yapıştır (Okul; Kulüp; Antrenör; Sporcu 1..8):',
-                        style: TextStyle(fontSize: 11.5),
-                      ),
-                      const SizedBox(height: 6),
-                      TextField(
-                        inputFormatters: [TrUpperCaseFormatter()],
-                        controller: bulkLinesCtrl,
-                        maxLines: 3,
-                        decoration: const InputDecoration(
-                          hintText: 'TOPHANE MTAL; BURSA; AHMET YILMAZ; ALİ VELİ, AYŞE KAYA',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
+                      if (row < 3) const SizedBox(height: 6),
                     ],
-                  ),
+                    const SizedBox(height: 12),
+                    const Divider(),
+                    const SizedBox(height: 6),
+                    const Text(
+                      'İsteğe Bağlı Çoklu Satır Yapıştır (Okul; Kulüp; Antrenör; Sporcu 1..8):',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                    const SizedBox(height: 6),
+                    TextField(
+                inputFormatters: [TrUpperCaseFormatter()],
+                      controller: bulkLinesCtrl,
+                      maxLines: 3,
+                      decoration: const InputDecoration(
+                        hintText: 'TOPHANE MTAL; BURSA; AHMET YILMAZ; ALİ VELİ, AYŞE KAYA',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx, false),
-                  child: const Text('İptal'),
-                ),
-                FilledButton.icon(
-                  onPressed: () {
-                    int count = 0;
-                    final enteredPlayers = [
-                      for (final c in playerCtrls)
-                        if (c.text.trim().isNotEmpty) c.text.trim(),
-                    ];
-                    if (teamCtrl.text.trim().isNotEmpty) {
-                      final combinedCoach = [
-                        if (antrenorCtrl.text.trim().isNotEmpty) trUpper(antrenorCtrl.text.trim()),
-                        if (antrenor2Ctrl.text.trim().isNotEmpty) trUpper(antrenor2Ctrl.text.trim()),
-                      ].join(' / ');
-                      _addTeamToPool(
-                        teamName: teamCtrl.text,
-                        kulup: kulupCtrl.text,
-                        antrenor: combinedCoach,
-                        playersList: enteredPlayers,
-                      );
-                      count++;
-                    }
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('İptal'),
+              ),
+              FilledButton.icon(
+                onPressed: () {
+                  int count = 0;
+                  final enteredPlayers = [
+                    for (final c in playerCtrls)
+                      if (c.text.trim().isNotEmpty) c.text.trim(),
+                  ];
+                  if (teamCtrl.text.trim().isNotEmpty) {
+                    final combinedCoach = [
+                      if (antrenorCtrl.text.trim().isNotEmpty) trUpper(antrenorCtrl.text.trim()),
+                      if (antrenor2Ctrl.text.trim().isNotEmpty) trUpper(antrenor2Ctrl.text.trim()),
+                    ].join(' / ');
+                    _addTeamToPool(
+                      teamName: teamCtrl.text,
+                      kulup: kulupCtrl.text,
+                      antrenor: combinedCoach,
+                      playersList: enteredPlayers,
+                    );
+                    count++;
+                  }
 
-                    final lines = bulkLinesCtrl.text.split(RegExp(r'\r?\n'));
-                    for (final line in lines) {
-                      final trimmed = line.trim();
-                      if (trimmed.isEmpty) continue;
-                      final parts = trimmed.split(RegExp(r'[;|\t]'));
-                      final schoolAd = parts[0].trim();
-                      if (schoolAd.isEmpty) continue;
-                      final k = parts.length > 1 ? parts[1].trim() : '';
-                      final a = parts.length > 2 ? parts[2].trim() : '';
-                      final linePlayers = <String>[];
-                      for (int i = 3; i < parts.length && linePlayers.length < 8; i++) {
-                        final subList = parts[i].split(RegExp(r'[,/]'));
-                        for (final sp in subList) {
-                          if (sp.trim().isNotEmpty && linePlayers.length < 8) {
-                            linePlayers.add(sp.trim());
-                          }
+                  final lines = bulkLinesCtrl.text.split(RegExp(r'\r?\n'));
+                  for (final line in lines) {
+                    final trimmed = line.trim();
+                    if (trimmed.isEmpty) continue;
+                    final parts = trimmed.split(RegExp(r'[;|\t]'));
+                    final schoolAd = parts[0].trim();
+                    if (schoolAd.isEmpty) continue;
+                    final k = parts.length > 1 ? parts[1].trim() : '';
+                    final a = parts.length > 2 ? parts[2].trim() : '';
+                    final linePlayers = <String>[];
+                    for (int i = 3; i < parts.length && linePlayers.length < 8; i++) {
+                      final subList = parts[i].split(RegExp(r'[,/]'));
+                      for (final sp in subList) {
+                        if (sp.trim().isNotEmpty && linePlayers.length < 8) {
+                          linePlayers.add(sp.trim());
                         }
                       }
-                      _addTeamToPool(
-                        teamName: schoolAd,
-                        kulup: k,
-                        antrenor: a,
-                        playersList: linePlayers,
-                      );
-                      count++;
                     }
+                    _addTeamToPool(
+                      teamName: schoolAd,
+                      kulup: k,
+                      antrenor: a,
+                      playersList: linePlayers,
+                    );
+                    count++;
+                  }
 
-                    Navigator.pop(ctx, count > 0);
-                  },
-                  icon: const Icon(Icons.playlist_add),
-                  label: const Text('Havuza Aktar'),
-                ),
-              ],
-            );
-          },
+                  Navigator.pop(ctx, count > 0);
+                },
+                icon: const Icon(Icons.playlist_add),
+                label: const Text('Havuza Aktar'),
+              ),
+            ],
+          ),
         ),
       );
 
@@ -785,14 +791,10 @@ class _PlayersTabState extends State<PlayersTab> {
       builder: (ctx) => StatefulBuilder(
         builder: (innerCtx, setDialogState) {
           final enteredCount = countFilledLines(bulkCtrl.text);
-          final mq = MediaQuery.of(innerCtx);
-          final isMobile = mq.size.width < 600;
-          final dlgW = (mq.size.width - (isMobile ? 20 : 48)).clamp(290.0, 540.0);
           return AlertDialog(
-            insetPadding: EdgeInsets.symmetric(horizontal: isMobile ? 10 : 24, vertical: 14),
-            title: const Text('Toplu Sporcu Aktar', style: TextStyle(fontSize: 16)),
+            title: const Text('Toplu Sporcu Aktar (Kulüp Bazlı)'),
             content: SizedBox(
-              width: dlgW,
+              width: 540,
               child: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -802,11 +804,12 @@ class _PlayersTabState extends State<PlayersTab> {
                       children: [
                         Expanded(
                           child: TextField(
-                            inputFormatters: [TrUpperCaseFormatter()],
+                inputFormatters: [TrUpperCaseFormatter()],
                             controller: clubCtrl,
                             autofocus: true,
                             decoration: const InputDecoration(
                               labelText: 'Kulüp / İl',
+                              hintText: 'Örn: NİLÜFER BELEDİYESPOR',
                               border: OutlineInputBorder(),
                               isDense: true,
                             ),
@@ -815,10 +818,11 @@ class _PlayersTabState extends State<PlayersTab> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: TextField(
-                            inputFormatters: [TrUpperCaseFormatter()],
+                inputFormatters: [TrUpperCaseFormatter()],
                             controller: coachCtrl,
                             decoration: const InputDecoration(
                               labelText: 'Antrenör',
+                              hintText: 'Örn: MEHMET KAYA',
                               border: OutlineInputBorder(),
                               isDense: true,
                             ),
@@ -826,31 +830,29 @@ class _PlayersTabState extends State<PlayersTab> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 12),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Expanded(
-                          child: Text(
-                            'Sporcu Listesi (Enter ile alt satır):',
-                            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
-                          ),
+                        const Text(
+                          'Sporcu Listesi (Enter ile alt satıra geçin):',
+                          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5),
                         ),
                         Chip(
                           visualDensity: VisualDensity.compact,
                           label: Text(
                             '$enteredCount sporcu',
-                            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold),
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 6),
                     TextField(
-                      inputFormatters: [TrUpperCaseFormatter()],
+                inputFormatters: [TrUpperCaseFormatter()],
                       controller: bulkCtrl,
-                      maxLines: isMobile ? 7 : 10,
-                      minLines: isMobile ? 5 : 8,
+                      maxLines: 10,
+                      minLines: 8,
                       keyboardType: TextInputType.multiline,
                       onChanged: (val) {
                         if (isFormatting) return;
@@ -893,7 +895,7 @@ class _PlayersTabState extends State<PlayersTab> {
                         setDialogState(() {});
                       },
                       decoration: const InputDecoration(
-                        hintText: '1. ALİ YILMAZ\n2. AYŞE DEMİR',
+                        hintText: '1. ALİ YILMAZ\n2. AYŞE DEMİR\n3. MEHMET ÖZ',
                         border: OutlineInputBorder(),
                         alignLabelWithHint: true,
                       ),
@@ -1022,13 +1024,8 @@ class _PlayersTabState extends State<PlayersTab> {
         builder: (innerCtx, setDlg) {
           final cs = Theme.of(innerCtx).colorScheme;
           final isDark = Theme.of(innerCtx).brightness == Brightness.dark;
-          final mq = MediaQuery.of(innerCtx);
-          final isMobile = mq.size.width < 720;
-          final dlgW = (mq.size.width - (isMobile ? 16 : 48)).clamp(300.0, 920.0);
-          final dlgH = (mq.size.height - (isMobile ? 150 : 180)).clamp(340.0, 580.0);
-
           final q = filterCtrl.text.trim();
-          final allCounts = List<int>.generate(62, (i) => i + 3);
+          final allCounts = List<int>.generate(62, (i) => i + 3); // 3..64
           final visibleCounts = q.isEmpty
               ? allCounts
               : allCounts.where((n) => '$n'.contains(q)).toList();
@@ -1044,22 +1041,30 @@ class _PlayersTabState extends State<PlayersTab> {
               : const <String>[];
 
           return AlertDialog(
-            insetPadding: EdgeInsets.symmetric(horizontal: isMobile ? 8 : 24, vertical: 14),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-            titlePadding: const EdgeInsets.fromLTRB(16, 14, 12, 8),
-            contentPadding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+            titlePadding: const EdgeInsets.fromLTRB(20, 16, 16, 10),
+            contentPadding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
             title: Row(
               children: [
                 CircleAvatar(
-                  radius: 16,
+                  radius: 18,
                   backgroundColor: cs.primaryContainer,
-                  child: Icon(Icons.table_chart_rounded, size: 18, color: cs.primary),
+                  child: Icon(Icons.table_chart_rounded, size: 20, color: cs.primary),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 10),
                 const Expanded(
-                  child: Text(
-                    'Regülasyon BAY Tablosu (3–64)',
-                    style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14.5),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'FERDİ MÜSABAKALARDA UYGULANACAK EŞLEŞME / AKIŞ ŞEMASI',
+                        style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14.5),
+                      ),
+                      Text(
+                        'Regülasyon Sistemi — 3 ile 64 Sporcu Arası BAY Yerleşim Tablosu (A1=1 ... P4=64)',
+                        style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500),
+                      ),
+                    ],
                   ),
                 ),
                 IconButton(
@@ -1070,53 +1075,76 @@ class _PlayersTabState extends State<PlayersTab> {
               ],
             ),
             content: SizedBox(
-              width: dlgW,
-              height: dlgH,
+              width: 920,
+              height: 580,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (hasActiveRow)
                     Container(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                       decoration: BoxDecoration(
                         color: Colors.teal.withOpacity(isDark ? 0.18 : 0.10),
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(color: Colors.teal.withOpacity(0.55)),
                       ),
-                      child: Text(
-                        activeByeNums.isEmpty
-                            ? 'Mevcut sporcu sayınız ($totalEntries): Tam sayı tablosu — BAY yok.'
-                            : 'Mevcut sporcu ($totalEntries): ${activeByeNums.length} BAY • Kodlar: ${activeByeCodes.join(', ')}',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: isDark ? Colors.tealAccent.shade100 : Colors.teal.shade900,
-                        ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.check_circle_outline_rounded, size: 18, color: Colors.teal.shade700),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              activeByeNums.isEmpty
+                                  ? 'Mevcut sporcu sayınız ($totalEntries): Tam sayı tablosu — BAY yok.'
+                                  : 'Mevcut sporcu sayınız ($totalEntries): ${activeByeNums.length} BAY  •  Sıra No: ${activeByeNums.join(', ')}  •  Grup Kodu: ${activeByeCodes.join(', ')}',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: isDark ? Colors.tealAccent.shade100 : Colors.teal.shade900,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  TextField(
-                    controller: filterCtrl,
-                    keyboardType: TextInputType.number,
-                    onChanged: (_) => setDlg(() {}),
-                    decoration: InputDecoration(
-                      hintText: 'Sporcu sayısı ara (örn. 27)...',
-                      prefixIcon: const Icon(Icons.search, size: 18),
-                      suffixIcon: q.isNotEmpty
-                          ? IconButton(
-                              icon: const Icon(Icons.clear, size: 16),
-                              onPressed: () {
-                                filterCtrl.clear();
-                                setDlg(() {});
-                              },
-                            )
-                          : null,
-                      isDense: true,
-                    ),
+                  Row(
+                    children: [
+                      SizedBox(
+                        width: 240,
+                        child: TextField(
+                          controller: filterCtrl,
+                          keyboardType: TextInputType.number,
+                          onChanged: (_) => setDlg(() {}),
+                          decoration: InputDecoration(
+                            hintText: 'Sporcu sayısı ara (örn. 27)...',
+                            prefixIcon: const Icon(Icons.search, size: 18),
+                            suffixIcon: q.isNotEmpty
+                                ? IconButton(
+                                    icon: const Icon(Icons.clear, size: 16),
+                                    onPressed: () {
+                                      filterCtrl.clear();
+                                      setDlg(() {});
+                                    },
+                                  )
+                                : null,
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          'Sarı satırlar tam sayı tablolarıdır (4, 8, 16, 32, 64). Numaralandırma: A1=1, A2=2, A3=3, A4=4, B1=5 ... H4=32 ... P4=64.',
+                          style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 10),
+                  // Tablo Baslik Satiri
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                     decoration: BoxDecoration(
                       color: cs.primaryContainer.withOpacity(isDark ? 0.55 : 0.75),
                       borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
@@ -1125,30 +1153,40 @@ class _PlayersTabState extends State<PlayersTab> {
                     child: const Row(
                       children: [
                         SizedBox(
-                          width: 56,
+                          width: 96,
                           child: Text(
-                            'Sporcu',
+                            'Sporcu Sayısı',
                             textAlign: TextAlign.center,
-                            style: TextStyle(fontWeight: FontWeight.w900, fontSize: 11.5),
+                            style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12),
                           ),
                         ),
                         SizedBox(
-                          width: 44,
+                          width: 82,
                           child: Text(
-                            'BAY',
+                            'BAY Sayısı',
                             textAlign: TextAlign.center,
-                            style: TextStyle(fontWeight: FontWeight.w900, fontSize: 11.5),
+                            style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12),
                           ),
                         ),
                         Expanded(
+                          flex: 5,
+                          child: Text(
+                            'BAY Sıraları (Kura Numaraları)',
+                            style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12),
+                          ),
+                        ),
+                        SizedBox(width: 10),
+                        Expanded(
+                          flex: 5,
                           child: Text(
                             'Grup Kodu Karşılığı (A1–P4)',
-                            style: TextStyle(fontWeight: FontWeight.w900, fontSize: 11.5),
+                            style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12),
                           ),
                         ),
                       ],
                     ),
                   ),
+                  // Tablo Govdesi
                   Expanded(
                     child: Container(
                       decoration: BoxDecoration(
@@ -1170,6 +1208,7 @@ class _PlayersTabState extends State<PlayersTab> {
                           final isFull = RegulationByeTable.fullBracketSizes.contains(n);
                           final isCurrent = n == totalEntries;
                           final byeCnt = RegulationByeTable.byeCountFor(n);
+                          final byeNums = RegulationByeTable.byeNumbersFor(n);
                           final byeCodes = RegulationByeTable.byeSlotCodesFor(n);
 
                           Color? rowBg;
@@ -1179,10 +1218,12 @@ class _PlayersTabState extends State<PlayersTab> {
                                 : const Color(0xFFFFF176).withOpacity(0.75);
                           } else if (isCurrent) {
                             rowBg = Colors.teal.withOpacity(isDark ? 0.22 : 0.14);
+                          } else if (idx.isOdd) {
+                            rowBg = cs.surfaceContainerHighest.withOpacity(0.22);
                           }
 
                           return Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                             decoration: BoxDecoration(
                               color: rowBg,
                               border: isCurrent
@@ -1190,34 +1231,60 @@ class _PlayersTabState extends State<PlayersTab> {
                                   : null,
                             ),
                             child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
                               children: [
                                 SizedBox(
-                                  width: 56,
+                                  width: 96,
                                   child: Text(
                                     '$n',
                                     textAlign: TextAlign.center,
-                                    style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12),
+                                    style: TextStyle(
+                                      fontWeight: (isFull || isCurrent)
+                                          ? FontWeight.w900
+                                          : FontWeight.w700,
+                                      fontSize: 12.5,
+                                    ),
                                   ),
                                 ),
                                 SizedBox(
-                                  width: 44,
+                                  width: 82,
                                   child: Text(
                                     '$byeCnt',
                                     textAlign: TextAlign.center,
                                     style: TextStyle(
                                       fontWeight: FontWeight.w800,
-                                      fontSize: 12,
-                                      color: byeCnt == 0 ? Colors.teal.shade700 : cs.onSurface,
+                                      fontSize: 12.5,
+                                      color: byeCnt == 0
+                                          ? Colors.teal.shade700
+                                          : cs.onSurface,
                                     ),
                                   ),
                                 ),
                                 Expanded(
+                                  flex: 5,
                                   child: Text(
-                                    byeCodes.isEmpty ? 'Tam Sayı (BAY Yok)' : byeCodes.join(', '),
+                                    byeNums.isEmpty
+                                        ? 'Tam Sayı (BAY Yok)'
+                                        : byeNums.join('  •  '),
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: isFull ? FontWeight.w800 : FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  flex: 5,
+                                  child: Text(
+                                    byeCodes.isEmpty
+                                        ? '—'
+                                        : byeCodes.join(', '),
                                     style: TextStyle(
                                       fontSize: 11.5,
                                       fontWeight: FontWeight.w600,
-                                      color: cs.primary,
+                                      color: isDark
+                                          ? cs.primary
+                                          : cs.primary,
                                     ),
                                   ),
                                 ),
@@ -1252,6 +1319,7 @@ class _PlayersTabState extends State<PlayersTab> {
     bool applyRegByes = _useRegulationByes;
     final searchCtrl = TextEditingController();
 
+    // Aday sporcular: havuzdakiler + listede mevcut olanlar (tekrarsiz)
     final candidates = <Map<String, String>>[];
     final seen = <String>{};
     void addCandidate(String ad, String kulup, String antrenor) {
@@ -1280,6 +1348,8 @@ class _PlayersTabState extends State<PlayersTab> {
     String keyOf(Map<String, String> c) =>
         '${(c['ad'] ?? '').toUpperCase()}||${(c['kulup'] ?? '').toUpperCase()}';
 
+    // key -> 1 (Seri Basi 1) veya 2 (Seri Basi 2)
+    // Onceki kuralarda isaretlenmis seri baslarini koru
     final candidateKeys = {for (final c in candidates) keyOf(c)};
     final Map<String, int> seedAssignments = {
       for (final e in _savedSeedAssignments.entries)
@@ -1290,10 +1360,6 @@ class _PlayersTabState extends State<PlayersTab> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (innerCtx, setDialogState) {
-          final mq = MediaQuery.of(innerCtx);
-          final isMobile = mq.size.width < 600;
-          final dlgW = (mq.size.width - (isMobile ? 20 : 48)).clamp(290.0, 580.0);
-
           final q = searchCtrl.text.trim().toUpperCase();
           final filtered = q.isEmpty
               ? candidates
@@ -1307,31 +1373,26 @@ class _PlayersTabState extends State<PlayersTab> {
           final s2Count = seedAssignments.values.where((v) => v == 2).length;
 
           return AlertDialog(
-            insetPadding: EdgeInsets.symmetric(horizontal: isMobile ? 10 : 24, vertical: 14),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
             title: const Row(
               children: [
                 Icon(Icons.casino_outlined),
-                SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Kura Çekimi ve Seri Başı',
-                    style: TextStyle(fontSize: 16),
-                  ),
-                ),
+                SizedBox(width: 10),
+                Text('Kura Çekimi ve Seri Başı Seçimi'),
               ],
             ),
             content: SizedBox(
-              width: dlgW,
+              width: 580,
               child: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Aday sporcu: ${candidates.length} • Kapasite: ${t.players.length}',
+                      'Toplam aday sporcu: ${candidates.length} • Kura kapasitesi: ${t.players.length}',
                       style: Theme.of(innerCtx).textTheme.bodySmall,
                     ),
+                    const SizedBox(height: 6),
                     CheckboxListTile(
                       contentPadding: EdgeInsets.zero,
                       dense: true,
@@ -1340,7 +1401,7 @@ class _PlayersTabState extends State<PlayersTab> {
                       onChanged: (v) => setDialogState(() => avoidClub = v ?? true),
                       title: const Text(
                         'Aynı kulüp sporcuları grupta ve ilk elemede eşleşmesin',
-                        style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5),
+                        style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                       ),
                     ),
                     CheckboxListTile(
@@ -1351,7 +1412,11 @@ class _PlayersTabState extends State<PlayersTab> {
                       onChanged: (v) => setDialogState(() => keepExisting = v ?? false),
                       title: const Text(
                         'Yerleşmiş sporcuların kura yerini koru',
-                        style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5),
+                        style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                      ),
+                      subtitle: const Text(
+                        'İşaretliyse: Daha önce gruplara yerleşen sporcular sabit kalır, sadece yeni eklenenler boş yerlere dağıtılır. İşaretsizse: Herkes baştan karıştırılır.',
+                        style: TextStyle(fontSize: 11.5),
                       ),
                     ),
                     CheckboxListTile(
@@ -1361,49 +1426,97 @@ class _PlayersTabState extends State<PlayersTab> {
                       value: applyRegByes,
                       onChanged: (v) => setDialogState(() => applyRegByes = v ?? true),
                       title: const Text(
-                        'Resmi Regülasyon BAY yerleşimini uygula (3–64)',
-                        style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5),
+                        'Resmi Regülasyon BAY yerleşimini uygula (3–64 sporcu)',
+                        style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                      ),
+                      subtitle: Text(
+                        () {
+                          final cnt = candidates.length;
+                          if (t.groupSize == 4 &&
+                              RegulationByeTable.fullBracketSizes.contains(t.players.length) &&
+                              cnt >= RegulationByeTable.minEntries &&
+                              cnt < t.players.length &&
+                              RegulationByeTable.drawSizeFor(cnt) == t.players.length) {
+                            final codes = RegulationByeTable.byeSlotCodesFor(cnt);
+                            return 'Eksik ${codes.length} BAY şu sıralara yerleşir: ${codes.join(', ')}';
+                          }
+                          return "4, 8, 16, 32 veya 64 kişilik 4'erli gruplarda eksik sporcuları regülasyon tablosuna göre BAY bırakır.";
+                        }(),
+                        style: const TextStyle(fontSize: 11.5),
                       ),
                     ),
-                    const Divider(height: 14),
-                    if (candidates.isNotEmpty) ...[
-                      TextField(
-                        inputFormatters: [TrUpperCaseFormatter()],
-                        controller: searchCtrl,
-                        onChanged: (_) => setDialogState(() {}),
-                        decoration: const InputDecoration(
-                          hintText: 'Sporcu veya kulüp ara...',
-                          prefixIcon: Icon(Icons.search, size: 18),
-                          border: OutlineInputBorder(),
-                          isDense: true,
+                    const Divider(height: 18),
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Sporcu Listesi (Varsa Seri Başlarını Yanından İşaretleyin):',
+                            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 6),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
+                        if (seedAssignments.isNotEmpty)
+                          TextButton(
+                            onPressed: () => setDialogState(() => seedAssignments.clear()),
+                            child: const Text('Seçimleri Temizle', style: TextStyle(fontSize: 12)),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    if (candidates.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 12),
+                        child: Text(
+                          'Henüz havuzda veya listede sporcu yok. Önce sporcuları ekleyin.',
+                          style: TextStyle(fontSize: 12.5, color: Colors.orange),
+                        ),
+                      )
+                    else ...[
+                      Row(
                         children: [
+                          Expanded(
+                            child: TextField(
+                inputFormatters: [TrUpperCaseFormatter()],
+                              controller: searchCtrl,
+                              onChanged: (_) => setDialogState(() {}),
+                              decoration: const InputDecoration(
+                                hintText: 'Sporcu veya kulüp ara...',
+                                prefixIcon: Icon(Icons.search, size: 18),
+                                border: OutlineInputBorder(),
+                                isDense: true,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
                           Chip(
                             visualDensity: VisualDensity.compact,
                             backgroundColor: Colors.amber.withOpacity(0.22),
-                            label: Text('Seri 1: $s1Count', style: const TextStyle(fontSize: 11)),
+                            label: Text(
+                              'Seri 1: $s1Count',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.amber.shade900,
+                              ),
+                            ),
                           ),
+                          const SizedBox(width: 4),
                           Chip(
                             visualDensity: VisualDensity.compact,
                             backgroundColor: Colors.blueGrey.withOpacity(0.18),
-                            label: Text('Seri 2: $s2Count', style: const TextStyle(fontSize: 11)),
-                          ),
-                          if (seedAssignments.isNotEmpty)
-                            TextButton(
-                              onPressed: () => setDialogState(() => seedAssignments.clear()),
-                              child: const Text('Temizle', style: TextStyle(fontSize: 11.5)),
+                            label: Text(
+                              'Seri 2: $s2Count',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.blueGrey.shade800,
+                              ),
                             ),
+                          ),
                         ],
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 8),
                       Container(
-                        height: 230,
+                        height: 280,
                         decoration: BoxDecoration(
                           border: Border.all(
                             color: Theme.of(innerCtx).colorScheme.outlineVariant,
@@ -1420,18 +1533,32 @@ class _PlayersTabState extends State<PlayersTab> {
                             final clubTxt = (c['kulup'] ?? '').trim();
 
                             return Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
                               child: Row(
                                 children: [
+                                  SizedBox(
+                                    width: 26,
+                                    child: Text(
+                                      '${idx + 1}.',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: Theme.of(listCtx).colorScheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ),
                                   Expanded(
                                     child: Column(
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
                                         Text(
-                                          '${idx + 1}. ${c['ad'] ?? ''}',
+                                          c['ad'] ?? '',
                                           style: const TextStyle(
                                             fontWeight: FontWeight.w600,
-                                            fontSize: 12.5,
+                                            fontSize: 13,
                                           ),
                                           overflow: TextOverflow.ellipsis,
                                         ),
@@ -1444,8 +1571,12 @@ class _PlayersTabState extends State<PlayersTab> {
                                       ],
                                     ),
                                   ),
+                                  const SizedBox(width: 8),
                                   ChoiceChip(
-                                    label: const Text('S1', style: TextStyle(fontSize: 11)),
+                                    label: const Text(
+                                      'Seri 1',
+                                      style: TextStyle(fontSize: 11.5),
+                                    ),
                                     visualDensity: VisualDensity.compact,
                                     selected: assigned == 1,
                                     selectedColor: Colors.amber.withOpacity(0.35),
@@ -1457,9 +1588,12 @@ class _PlayersTabState extends State<PlayersTab> {
                                       }
                                     }),
                                   ),
-                                  const SizedBox(width: 4),
+                                  const SizedBox(width: 6),
                                   ChoiceChip(
-                                    label: const Text('S2', style: TextStyle(fontSize: 11)),
+                                    label: const Text(
+                                      'Seri 2',
+                                      style: TextStyle(fontSize: 11.5),
+                                    ),
                                     visualDensity: VisualDensity.compact,
                                     selected: assigned == 2,
                                     selectedColor: Colors.blueGrey.withOpacity(0.28),
@@ -1568,7 +1702,7 @@ class _PlayersTabState extends State<PlayersTab> {
           children: [
             Icon(Icons.folder_delete_outlined, color: Colors.deepOrange),
             SizedBox(width: 10),
-            Expanded(child: Text('Tüm Grupları Temizle')),
+            Text('Tüm Grupları Temizle'),
           ],
         ),
         content: Text(
@@ -1682,9 +1816,7 @@ class _PlayersTabState extends State<PlayersTab> {
           children: [
             const Icon(Icons.delete_outline_rounded, color: Colors.redAccent),
             const SizedBox(width: 10),
-            Expanded(
-              child: Text(t.isLeague ? 'Grubu Temizle' : '$groupLetter Grubu Temizle'),
-            ),
+            Text(t.isLeague ? 'Grubu Temizle' : '$groupLetter Grubu Temizle'),
           ],
         ),
         content: Text(
@@ -1780,7 +1912,7 @@ class _PlayersTabState extends State<PlayersTab> {
           children: [
             Icon(Icons.warning_amber_rounded, color: Colors.redAccent),
             SizedBox(width: 10),
-            Expanded(child: Text('Tüm Kuraları Temizle')),
+            Text('Tüm Kuraları Temizle'),
           ],
         ),
         content: Text(
@@ -1933,44 +2065,38 @@ class _PlayersTabState extends State<PlayersTab> {
     final saved = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
         title: Text('${entry.kura} — Sporcu Düzenle'),
-        content: SizedBox(
-          width: (MediaQuery.of(ctx).size.width - 32).clamp(280.0, 420.0),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  inputFormatters: [TrUpperCaseFormatter()],
-                  controller: nameCtrl,
-                  autofocus: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Sporcu Adı Soyadı',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  inputFormatters: [TrUpperCaseFormatter()],
-                  controller: clubCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Kulüp / İl',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  inputFormatters: [TrUpperCaseFormatter()],
-                  controller: coachCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Antrenör',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-              ],
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              inputFormatters: [TrUpperCaseFormatter()],
+              controller: nameCtrl,
+              autofocus: true,
+              decoration: const InputDecoration(
+                labelText: 'Sporcu Adı Soyadı',
+                border: OutlineInputBorder(),
+              ),
             ),
-          ),
+            const SizedBox(height: 10),
+            TextField(
+              inputFormatters: [TrUpperCaseFormatter()],
+              controller: clubCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Kulüp / İl',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              inputFormatters: [TrUpperCaseFormatter()],
+              controller: coachCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Antrenör',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
         ),
         actions: [
           TextButton(
@@ -2031,44 +2157,38 @@ class _PlayersTabState extends State<PlayersTab> {
     final saved = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
         title: const Text('Havuzdaki Sporcuyu Düzenle'),
-        content: SizedBox(
-          width: (MediaQuery.of(ctx).size.width - 32).clamp(280.0, 420.0),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  inputFormatters: [TrUpperCaseFormatter()],
-                  controller: nameCtrl,
-                  autofocus: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Sporcu Adı Soyadı',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  inputFormatters: [TrUpperCaseFormatter()],
-                  controller: clubCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Kulüp / İl',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  inputFormatters: [TrUpperCaseFormatter()],
-                  controller: coachCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Antrenör',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-              ],
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              inputFormatters: [TrUpperCaseFormatter()],
+              controller: nameCtrl,
+              autofocus: true,
+              decoration: const InputDecoration(
+                labelText: 'Sporcu Adı Soyadı',
+                border: OutlineInputBorder(),
+              ),
             ),
-          ),
+            const SizedBox(height: 10),
+            TextField(
+              inputFormatters: [TrUpperCaseFormatter()],
+              controller: clubCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Kulüp / İl',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              inputFormatters: [TrUpperCaseFormatter()],
+              controller: coachCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Antrenör',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
         ),
         actions: [
           TextButton(
@@ -2140,103 +2260,64 @@ class _PlayersTabState extends State<PlayersTab> {
 
     final saved = await showDialog<bool>(
       context: context,
-      builder: (ctx) {
-        final mq = MediaQuery.of(ctx);
-        final isMobile = mq.size.width < 600;
-        final dlgW = (mq.size.width - (isMobile ? 20 : 48)).clamp(290.0, 540.0);
-        return AlertDialog(
-          insetPadding: EdgeInsets.symmetric(horizontal: isMobile ? 10 : 24, vertical: 14),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-          title: const Row(
-            children: [
-              Icon(Icons.school_rounded, color: Color(0xFF00ACC1)),
-              SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Havuzdaki Takımı Düzenle',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                ),
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: const Row(
+          children: [
+            Icon(Icons.school_rounded, color: Color(0xFF00ACC1)),
+            SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Havuzdaki Takımı Düzenle',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
               ),
-            ],
-          ),
-          content: SizedBox(
-            width: dlgW,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  TextField(
-                    inputFormatters: [TrUpperCaseFormatter()],
-                    controller: teamCtrl,
-                    autofocus: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Takım / Okul Adı ve İli',
-                      prefixIcon: Icon(Icons.account_balance_outlined),
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
+            ),
+          ],
+        ),
+        content: SizedBox(
+          width: 540,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  inputFormatters: [TrUpperCaseFormatter()],
+                  controller: teamCtrl,
+                  autofocus: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Takım / Okul Adı ve İli',
+                    prefixIcon: Icon(Icons.account_balance_outlined),
+                    border: OutlineInputBorder(),
+                    isDense: true,
                   ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    inputFormatters: [TrUpperCaseFormatter()],
-                    controller: kulupCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Kulüp / İl',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  inputFormatters: [TrUpperCaseFormatter()],
+                  controller: kulupCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Kulüp / İl',
+                    border: OutlineInputBorder(),
+                    isDense: true,
                   ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'Takım Sporcuları (En Fazla 8 Sporcu)',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
-                  ),
-                  const SizedBox(height: 8),
-                  for (int row = 0; row < 4; row++) ...[
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            inputFormatters: [TrUpperCaseFormatter()],
-                            controller: playerCtrls[row * 2],
-                            decoration: InputDecoration(
-                              labelText: '${row * 2 + 1}. Sporcu',
-                              border: const OutlineInputBorder(),
-                              isDense: true,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: TextField(
-                            inputFormatters: [TrUpperCaseFormatter()],
-                            controller: playerCtrls[row * 2 + 1],
-                            decoration: InputDecoration(
-                              labelText: '${row * 2 + 2}. Sporcu',
-                              border: const OutlineInputBorder(),
-                              isDense: true,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                  ],
-                  const Text(
-                    'Antrenör / İdareci Bilgileri',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
-                  ),
-                  const SizedBox(height: 8),
+                ),
+                const SizedBox(height: 14),
+                const Text(
+                  'Takım Sporcuları (En Fazla 8 Sporcu)',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                ),
+                const SizedBox(height: 8),
+                for (int row = 0; row < 4; row++) ...[
                   Row(
                     children: [
                       Expanded(
                         child: TextField(
                           inputFormatters: [TrUpperCaseFormatter()],
-                          controller: coach1Ctrl,
-                          decoration: const InputDecoration(
-                            labelText: '1. Antrenör',
-                            border: OutlineInputBorder(),
+                          controller: playerCtrls[row * 2],
+                          decoration: InputDecoration(
+                            labelText: '${row * 2 + 1}. Sporcu',
+                            border: const OutlineInputBorder(),
                             isDense: true,
                           ),
                         ),
@@ -2245,53 +2326,89 @@ class _PlayersTabState extends State<PlayersTab> {
                       Expanded(
                         child: TextField(
                           inputFormatters: [TrUpperCaseFormatter()],
-                          controller: coach2Ctrl,
-                          decoration: const InputDecoration(
-                            labelText: '2. Antrenör',
-                            border: OutlineInputBorder(),
+                          controller: playerCtrls[row * 2 + 1],
+                          decoration: InputDecoration(
+                            labelText: '${row * 2 + 2}. Sporcu',
+                            border: const OutlineInputBorder(),
                             isDense: true,
                           ),
                         ),
                       ),
                     ],
                   ),
+                  const SizedBox(height: 8),
                 ],
-              ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Antrenör / İdareci Bilgileri',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        inputFormatters: [TrUpperCaseFormatter()],
+                        controller: coach1Ctrl,
+                        decoration: const InputDecoration(
+                          labelText: '1. Antrenör / İdareci',
+                          prefixIcon: Icon(Icons.sports_outlined),
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        inputFormatters: [TrUpperCaseFormatter()],
+                        controller: coach2Ctrl,
+                        decoration: const InputDecoration(
+                          labelText: '2. Antrenör / İdareci',
+                          prefixIcon: Icon(Icons.badge_outlined),
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('İptal'),
-            ),
-            FilledButton.icon(
-              onPressed: () {
-                final cleanTeam = trUpper(teamCtrl.text.trim());
-                if (cleanTeam.isEmpty) return;
-                final cleanKulup = trUpper(kulupCtrl.text.trim());
-                final combinedCoach = [
-                  if (coach1Ctrl.text.trim().isNotEmpty) trUpper(coach1Ctrl.text.trim()),
-                  if (coach2Ctrl.text.trim().isNotEmpty) trUpper(coach2Ctrl.text.trim()),
-                ].join(' / ');
-                final cleanPlayers = [
-                  for (final c in playerCtrls)
-                    if (c.text.trim().isNotEmpty) trUpper(c.text.trim()),
-                ];
-                _drawPool[poolIdx] = {
-                  ...item,
-                  'ad': cleanTeam,
-                  'kulup': cleanKulup,
-                  'antrenor': combinedCoach,
-                  'sporcular': cleanPlayers.join(', '),
-                };
-                Navigator.pop(ctx, true);
-              },
-              icon: const Icon(Icons.check),
-              label: const Text('Kaydet'),
-            ),
-          ],
-        );
-      },
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('İptal'),
+          ),
+          FilledButton.icon(
+            onPressed: () {
+              final cleanTeam = trUpper(teamCtrl.text.trim());
+              if (cleanTeam.isEmpty) return;
+              final cleanKulup = trUpper(kulupCtrl.text.trim());
+              final combinedCoach = [
+                if (coach1Ctrl.text.trim().isNotEmpty) trUpper(coach1Ctrl.text.trim()),
+                if (coach2Ctrl.text.trim().isNotEmpty) trUpper(coach2Ctrl.text.trim()),
+              ].join(' / ');
+              final cleanPlayers = [
+                for (final c in playerCtrls)
+                  if (c.text.trim().isNotEmpty) trUpper(c.text.trim()),
+              ];
+              _drawPool[poolIdx] = {
+                ...item,
+                'ad': cleanTeam,
+                'kulup': cleanKulup,
+                'antrenor': combinedCoach,
+                'sporcular': cleanPlayers.join(', '),
+              };
+              Navigator.pop(ctx, true);
+            },
+            icon: const Icon(Icons.check),
+            label: const Text('Kaydet'),
+          ),
+        ],
+      ),
     );
 
     teamCtrl.dispose();
@@ -2315,8 +2432,9 @@ class _PlayersTabState extends State<PlayersTab> {
 
     return Column(
       children: [
+        // Ust Baslik ve Kura Cekim Kontrol Cubugu
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
           child: Card(
             child: Padding(
               padding: const EdgeInsets.all(12),
@@ -2329,81 +2447,93 @@ class _PlayersTabState extends State<PlayersTab> {
                         _isSchoolMode ? Icons.school_rounded : Icons.groups_rounded,
                         color: _isSchoolMode ? const Color(0xFF00ACC1) : cs.primary,
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
                               _isSchoolMode
-                                  ? 'Takımlar — ${t.category}'
-                                  : '${t.category} • Sporcu Listesi',
-                              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                                  ? '$_entityPlural — ${t.category}'
+                                  : '${t.category} • Sporcu Kura Listesi',
+                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                             ),
                             Text(
                               _isSchoolMode
-                                  ? 'Kayıtlı: $filledCount / ${t.players.length} • Havuz: ${_drawPool.length}'
-                                  : 'Havuz: ${_allIlPlayers().length} (Gruplar: $filledCount • Bekleyen: ${_drawPool.length})',
+                                  ? 'Kayıtlı $_entitySingular: $filledCount / ${t.players.length} • Havuzda bekleyen: ${_drawPool.length}'
+                                  : 'Sporcu Havuzu: ${_allIlPlayers().length} sporcu (Gruplarda: $filledCount • Havuzda: ${_drawPool.length} • Kapasite: ${t.players.length})',
                               style: Theme.of(context).textTheme.bodySmall,
                             ),
                           ],
                         ),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      if (!_isSchoolMode)
+                      if (!_isSchoolMode) ...[
                         OutlinedButton.icon(
                           onPressed: _openAddToPoolDialog,
-                          icon: const Icon(Icons.person_add_alt_1_outlined, size: 17),
+                          icon: const Icon(Icons.person_add_alt_1_outlined, size: 18),
                           label: const Text('Sporcu Ekle'),
                         ),
+                        const SizedBox(width: 8),
+                      ],
                       OutlinedButton.icon(
                         onPressed: _openBulkPasteDialog,
-                        icon: const Icon(Icons.playlist_add, size: 17),
-                        label: Text(_isSchoolMode ? 'Takım Ekle' : 'Toplu Ekle'),
+                        icon: const Icon(Icons.playlist_add, size: 18),
+                        label: Text(_isSchoolMode ? 'Takım Ekle' : 'Toplu Sporcu Ekle'),
                       ),
+                      const SizedBox(width: 8),
                       FilledButton.icon(
                         onPressed: _runDraw,
-                        icon: AnimatedDrawIcon(size: 18, color: cs.onPrimary),
+                        icon: AnimatedDrawIcon(
+                          size: 20,
+                          color: cs.onPrimary,
+                        ),
                         label: const Text('Kura Çek'),
                       ),
-                      if (!_isSchoolMode)
+                      if (!_isSchoolMode) ...[
+                        const SizedBox(width: 8),
                         OutlinedButton.icon(
                           onPressed: _openRegulationDialog,
-                          icon: const Icon(Icons.table_chart_outlined, size: 17),
+                          icon: const Icon(Icons.table_chart_outlined, size: 18),
                           label: const Text('Regülasyon'),
                         ),
+                      ],
+                      const SizedBox(width: 8),
                       OutlinedButton.icon(
                         onPressed: () => CoachPrintService.previewGroupPlayers(context, t),
-                        icon: const Icon(Icons.print_outlined, size: 17),
+                        icon: const Icon(Icons.print_outlined, size: 18),
                         label: const Text('Yazdır'),
                       ),
-                      if (filledCount > 0 || _drawPool.isNotEmpty)
+                      if (filledCount > 0 || _drawPool.isNotEmpty) ...[
+                        const SizedBox(width: 6),
                         IconButton(
                           tooltip: 'Tüm Kuraları Temizle',
                           icon: const Icon(Icons.delete_sweep_outlined, color: Colors.redAccent),
                           onPressed: _confirmClearAllDrawSlots,
                         ),
-                      if (filledCount > 0)
+                      ],
+                      if (filledCount > 0) ...[
+                        const SizedBox(width: 4),
                         IconButton(
                           tooltip: 'Tüm Grupları Temizle',
                           icon: const Icon(Icons.folder_delete_outlined, color: Colors.deepOrange),
                           onPressed: _confirmClearAllGroups,
                         ),
+                      ],
                     ],
                   ),
                   if (_drawPool.isNotEmpty) ...[
                     const SizedBox(height: 8),
-                    Chip(
-                      avatar: const Icon(Icons.hourglass_top_rounded, size: 16),
-                      label: Text('${_drawPool.length} kayıt kura bekliyor'),
-                      onDeleted: _confirmClearPool,
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Chip(
+                          avatar: const Icon(Icons.hourglass_top_rounded, size: 16),
+                          label: Text('${_drawPool.length} kayıt kura bekliyor'),
+                          onDeleted: _confirmClearPool,
+                        ),
+                      ],
                     ),
                   ],
                 ],
@@ -2413,45 +2543,36 @@ class _PlayersTabState extends State<PlayersTab> {
         ),
         _buildPlayerPoolCard(context, t, cs),
         Expanded(
-          child: Builder(
-            builder: (listCtx) {
-              final uiSpec = AppUiTemplates.active;
-              final gStyle = uiSpec.groupCardStyle;
-              final screenW = MediaQuery.of(listCtx).size.width;
-              final bool useTwoCol =
-                  gStyle == GroupCardStyle.grid2Col && t.groups.length > 1 && screenW >= 960;
+          child: ListView.builder(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+            itemCount: t.groups.length,
+            itemBuilder: (ctx, gIdx) {
+              final g = t.groups[gIdx];
+              final groupSlots = t.players
+                  .where((p) => p.kura.startsWith(g))
+                  .toList();
+              final groupFilled = groupSlots
+                  .where((p) => p.ad.trim().isNotEmpty && !t.isBay(p.kura))
+                  .length;
+              final groupEmpty = groupSlots.length - groupFilled;
+              final accent = _isSchoolMode ? const Color(0xFF00ACC1) : cs.primary;
 
-              Widget buildGroupCard(BuildContext ctx, int gIdx) {
-                final g = t.groups[gIdx];
-                final groupSlots = t.players
-                    .where((p) => p.kura.startsWith(g))
-                    .toList();
-                final groupFilled = groupSlots
-                    .where((p) => p.ad.trim().isNotEmpty && !t.isBay(p.kura))
-                    .length;
-                final groupEmpty = groupSlots.length - groupFilled;
-                final accent = uiSpec.id == 'classic'
-                    ? (_isSchoolMode ? const Color(0xFF00ACC1) : cs.primary)
-                    : uiSpec.primaryColor;
-                final ratio = groupSlots.isEmpty ? 0.0 : groupFilled / groupSlots.length;
-
-                final tile = ExpansionTile(
-                  key: PageStorageKey('players_group_${uiSpec.id}_${t.category}_$g'),
-                  initiallyExpanded: t.isLeague || useTwoCol,
+              return Card(
+                margin: const EdgeInsets.only(bottom: 10),
+                clipBehavior: Clip.antiAlias,
+                child: ExpansionTile(
+                  key: PageStorageKey('players_group_${t.category}_$g'),
+                  initiallyExpanded: t.isLeague,
                   leading: CircleAvatar(
                     backgroundColor: groupFilled > 0
-                        ? accent.withOpacity(0.18)
+                        ? accent.withOpacity(0.16)
                         : cs.surfaceContainerHigh,
                     foregroundColor: groupFilled > 0
                         ? accent
                         : cs.onSurfaceVariant,
                     child: Text(
                       g,
-                      style: TextStyle(
-                        fontFamily: uiSpec.fontFamily,
-                        fontWeight: FontWeight.w900,
-                        fontSize: 14,
-                      ),
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                     ),
                   ),
                   title: Row(
@@ -2459,11 +2580,7 @@ class _PlayersTabState extends State<PlayersTab> {
                       Expanded(
                         child: Text(
                           t.isLeague ? '$g Grubu (Lig Usulü)' : '$g Grubu',
-                          style: TextStyle(
-                            fontFamily: uiSpec.fontFamily,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 15,
-                          ),
+                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                         ),
                       ),
                       if (groupFilled > 0)
@@ -2475,72 +2592,18 @@ class _PlayersTabState extends State<PlayersTab> {
                         ),
                     ],
                   ),
-                  subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        groupFilled == 0
-                            ? 'Boş Grup (0 / ${groupSlots.length})'
-                            : '$groupFilled / ${groupSlots.length} Dolu${groupEmpty > 0 ? ' • $groupEmpty Boş' : ' • Tamamlandı'}',
-                        style: Theme.of(ctx).textTheme.bodySmall,
-                      ),
-                      if (gStyle == GroupCardStyle.ribbonHeader ||
-                          gStyle == GroupCardStyle.grid2Col) ...[
-                        const SizedBox(height: 5),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(4),
-                          child: LinearProgressIndicator(
-                            value: ratio,
-                            minHeight: 4,
-                            backgroundColor: accent.withOpacity(0.14),
-                            valueColor: AlwaysStoppedAnimation<Color>(accent),
-                          ),
-                        ),
-                      ],
-                    ],
+                  subtitle: Text(
+                    groupFilled == 0
+                        ? 'Boş Grup (0 / ${groupSlots.length})'
+                        : '$groupFilled / ${groupSlots.length} Dolu${groupEmpty > 0 ? ' • $groupEmpty Boş' : ' • Tamamlandı'}',
+                    style: Theme.of(ctx).textTheme.bodySmall,
                   ),
-                  childrenPadding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+                  childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
                   children: [
                     for (final slot in groupSlots)
                       _buildPlayerSlotItem(ctx, t, cs, slot),
                   ],
-                );
-
-                return Card(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  clipBehavior: Clip.antiAlias,
-                  child: tile,
-                );
-              }
-
-              if (useTwoCol) {
-                final rowCount = (t.groups.length + 1) ~/ 2;
-                return ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
-                  itemCount: rowCount,
-                  itemBuilder: (ctx, rIdx) {
-                    final leftIdx = rIdx * 2;
-                    final rightIdx = leftIdx + 1;
-                    return Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(child: buildGroupCard(ctx, leftIdx)),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: rightIdx < t.groups.length
-                              ? buildGroupCard(ctx, rightIdx)
-                              : const SizedBox.shrink(),
-                        ),
-                      ],
-                    );
-                  },
-                );
-              }
-
-              return ListView.builder(
-                padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
-                itemCount: t.groups.length,
-                itemBuilder: (ctx, gIdx) => buildGroupCard(ctx, gIdx),
+                ),
               );
             },
           ),
@@ -2615,10 +2678,12 @@ class _PlayersTabState extends State<PlayersTab> {
       }
 
       final allTeams = [...placedTeams, ...poolOnlyTeams];
+      final poolOnlyCount = poolOnlyTeams.length;
+      final placedCount = placedTeams.length;
       const accent = Color(0xFF00ACC1);
 
       return Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
         child: Card(
           clipBehavior: Clip.antiAlias,
           child: Column(
@@ -2627,24 +2692,40 @@ class _PlayersTabState extends State<PlayersTab> {
               InkWell(
                 onTap: () => setState(() => _showPoolPanel = !_showPoolPanel),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   child: Row(
                     children: [
                       const Icon(Icons.school_rounded, size: 20, color: accent),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Takım Havuzu (${allTeams.length})',
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
+                          'Takım Havuzu (${allTeams.length} Takım)',
+                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                         ),
                       ),
-                      if (allTeams.isNotEmpty)
-                        IconButton(
-                          tooltip: 'Havuzu Temizle',
-                          visualDensity: VisualDensity.compact,
+                      Text(
+                        'Gruplarda: $placedCount • Kura Bekleyen: $poolOnlyCount',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      if (allTeams.isNotEmpty) ...[
+                        const SizedBox(width: 8),
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.redAccent,
+                            side: BorderSide(color: Colors.redAccent.withOpacity(0.55)),
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            minimumSize: const Size(0, 30),
+                          ),
                           onPressed: _confirmClearPool,
-                          icon: const Icon(Icons.cleaning_services_rounded, size: 18, color: Colors.redAccent),
+                          icon: const Icon(Icons.cleaning_services_rounded, size: 15),
+                          label: const Text(
+                            'Havuzu Temizle',
+                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                          ),
                         ),
+                      ],
+                      const SizedBox(width: 6),
                       Icon(
                         _showPoolPanel
                             ? Icons.keyboard_arrow_up_rounded
@@ -2658,18 +2739,18 @@ class _PlayersTabState extends State<PlayersTab> {
                 const Divider(height: 1),
                 if (allTeams.isEmpty)
                   Padding(
-                    padding: const EdgeInsets.all(12),
+                    padding: const EdgeInsets.all(14),
                     child: Text(
                       'Henüz takım eklenmedi. "Takım Ekle" ile havuza takım ekleyebilirsiniz.',
-                      style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                      style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
                     ),
                   )
                 else
                   ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 200),
+                    constraints: const BoxConstraints(maxHeight: 205),
                     child: ListView.separated(
                       shrinkWrap: true,
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                       itemCount: allTeams.length,
                       separatorBuilder: (_, __) => const SizedBox(height: 5),
                       itemBuilder: (ctx, idx) {
@@ -2684,46 +2765,93 @@ class _PlayersTabState extends State<PlayersTab> {
                           ),
                           child: Row(
                             children: [
+                              SizedBox(
+                                width: 28,
+                                child: Text(
+                                  '${idx + 1}.',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12,
+                                    color: cs.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Text(
-                                      '${idx + 1}. ${tm.ad}',
-                                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+                                      tm.ad,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 13,
+                                      ),
                                       overflow: TextOverflow.ellipsis,
                                     ),
                                     if (tm.sporcular.isNotEmpty)
                                       Text(
-                                        tm.sporcular,
-                                        style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+                                        'Sporcular: ${tm.sporcular}',
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          color: cs.onSurfaceVariant,
+                                        ),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                       ),
                                   ],
                                 ),
                               ),
-                              const SizedBox(width: 6),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: tm.inPool ? accent.withOpacity(0.14) : Colors.teal.withOpacity(0.16),
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Text(
-                                  tm.inPool ? 'Havuz' : (tm.kura ?? ''),
+                              if (tm.antrenor.isNotEmpty) ...[
+                                const SizedBox(width: 8),
+                                Text(
+                                  '(${tm.antrenor})',
                                   style: TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.bold,
-                                    color: tm.inPool ? const Color(0xFF00838F) : Colors.teal.shade800,
+                                    fontSize: 11.5,
+                                    color: cs.onSurfaceVariant,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                              const SizedBox(width: 8),
+                              if (tm.inPool)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: accent.withOpacity(0.14),
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: const Text(
+                                    'Havuzda',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                      color: Color(0xFF00838F),
+                                    ),
+                                  ),
+                                )
+                              else
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: Colors.teal.withOpacity(0.16),
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Text(
+                                    tm.kura ?? '',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                      color: Colors.teal.shade800,
+                                    ),
                                   ),
                                 ),
-                              ),
+                              const SizedBox(width: 4),
                               IconButton(
                                 visualDensity: VisualDensity.compact,
                                 constraints: const BoxConstraints.tightFor(width: 28, height: 28),
                                 padding: EdgeInsets.zero,
+                                tooltip: 'Takımı Düzenle',
                                 icon: Icon(Icons.edit_outlined, size: 16, color: cs.primary),
                                 onPressed: () {
                                   if (tm.inPool && poolIdx >= 0) {
@@ -2733,14 +2861,17 @@ class _PlayersTabState extends State<PlayersTab> {
                                   }
                                 },
                               ),
-                              if (tm.inPool && poolIdx >= 0)
+                              if (tm.inPool && poolIdx >= 0) ...[
+                                const SizedBox(width: 2),
                                 IconButton(
                                   visualDensity: VisualDensity.compact,
                                   constraints: const BoxConstraints.tightFor(width: 28, height: 28),
                                   padding: EdgeInsets.zero,
+                                  tooltip: 'Havuzdan Çıkar',
                                   icon: const Icon(Icons.close_rounded, size: 16, color: Colors.redAccent),
                                   onPressed: () => _confirmRemovePoolItemAt(poolIdx),
                                 ),
+                              ],
                             ],
                           ),
                         );
@@ -2755,9 +2886,11 @@ class _PlayersTabState extends State<PlayersTab> {
     }
 
     final allPlayers = _allIlPlayers();
+    final poolOnlyCount = _drawPool.length;
+    final placedCount = allPlayers.where((p) => !p.inPool).length;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
       child: Card(
         clipBehavior: Clip.antiAlias,
         child: Column(
@@ -2766,24 +2899,40 @@ class _PlayersTabState extends State<PlayersTab> {
             InkWell(
               onTap: () => setState(() => _showPoolPanel = !_showPoolPanel),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 child: Row(
                   children: [
                     Icon(Icons.people_alt_rounded, size: 20, color: cs.primary),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Sporcu Havuzu (${allPlayers.length})',
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
+                        'Sporcu Havuzu (${allPlayers.length} Sporcu)',
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                       ),
                     ),
-                    if (allPlayers.isNotEmpty)
-                      IconButton(
-                        tooltip: 'Havuzu Temizle',
-                        visualDensity: VisualDensity.compact,
+                    Text(
+                      'Gruplarda: $placedCount • Kura Bekleyen: $poolOnlyCount',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    if (allPlayers.isNotEmpty) ...[
+                      const SizedBox(width: 8),
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.redAccent,
+                          side: BorderSide(color: Colors.redAccent.withOpacity(0.55)),
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          minimumSize: const Size(0, 30),
+                        ),
                         onPressed: _confirmClearPool,
-                        icon: const Icon(Icons.cleaning_services_rounded, size: 18, color: Colors.redAccent),
+                        icon: const Icon(Icons.cleaning_services_rounded, size: 15),
+                        label: const Text(
+                          'Havuzu Temizle',
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                        ),
                       ),
+                    ],
+                    const SizedBox(width: 6),
                     Icon(
                       _showPoolPanel
                           ? Icons.keyboard_arrow_up_rounded
@@ -2797,10 +2946,10 @@ class _PlayersTabState extends State<PlayersTab> {
               const Divider(height: 1),
               if (allPlayers.isEmpty)
                 Padding(
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.all(14),
                   child: Text(
-                    'Henüz sporcu eklenmedi. "Sporcu Ekle" veya "Toplu Ekle" ile havuza sporcu ekleyebilirsiniz.',
-                    style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                    'Henüz sporcu eklenmedi. "Sporcu Ekle" veya "Toplu Sporcu Ekle" ile havuza sporcu ekleyebilirsiniz.',
+                    style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
                   ),
                 )
               else
@@ -2808,7 +2957,7 @@ class _PlayersTabState extends State<PlayersTab> {
                   constraints: const BoxConstraints(maxHeight: 195),
                   child: ListView.separated(
                     shrinkWrap: true,
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                     itemCount: allPlayers.length,
                     separatorBuilder: (_, __) => const SizedBox(height: 5),
                     itemBuilder: (ctx, idx) {
@@ -2826,60 +2975,124 @@ class _PlayersTabState extends State<PlayersTab> {
                         ),
                         child: Row(
                           children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    '${idx + 1}. ${p.ad}',
-                                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  if (p.kulup.isNotEmpty)
-                                    Text(
-                                      p.kulup,
-                                      style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                ],
+                            SizedBox(
+                              width: 28,
+                              child: Text(
+                                '${idx + 1}.',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 12,
+                                  color: cs.onSurfaceVariant,
+                                ),
                               ),
                             ),
-                            if (seedVal != null)
+                            Expanded(
+                              child: Text(
+                                p.ad,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            if (p.kulup.isNotEmpty) ...[
+                              const SizedBox(width: 8),
+                              Text(
+                                p.kulup,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: cs.onSurfaceVariant,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                            if (p.antrenor.isNotEmpty) ...[
+                              const SizedBox(width: 8),
+                              Text(
+                                '(${p.antrenor})',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: cs.onSurfaceVariant,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                            const SizedBox(width: 8),
+                            if (seedVal == 1)
                               Container(
-                                margin: const EdgeInsets.only(right: 4),
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                margin: const EdgeInsets.only(right: 6),
+                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                                 decoration: BoxDecoration(
                                   color: Colors.amber.withOpacity(0.24),
-                                  borderRadius: BorderRadius.circular(8),
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: Colors.amber.shade700),
                                 ),
                                 child: Text(
-                                  'S$seedVal',
+                                  'Seri 1',
                                   style: TextStyle(
-                                    fontSize: 10,
+                                    fontSize: 10.5,
                                     fontWeight: FontWeight.bold,
                                     color: Colors.amber.shade900,
                                   ),
                                 ),
-                              ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: p.inPool ? cs.primary.withOpacity(0.14) : Colors.teal.withOpacity(0.16),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Text(
-                                p.inPool ? 'Havuz' : (p.kura ?? ''),
-                                style: TextStyle(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.bold,
-                                  color: p.inPool ? cs.primary : Colors.teal.shade800,
+                              )
+                            else if (seedVal == 2)
+                              Container(
+                                margin: const EdgeInsets.only(right: 6),
+                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: Colors.blueGrey.withOpacity(0.20),
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: Colors.blueGrey.shade600),
+                                ),
+                                child: Text(
+                                  'Seri 2',
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.blueGrey.shade800,
+                                  ),
                                 ),
                               ),
-                            ),
+                            if (p.inPool)
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: cs.primary.withOpacity(0.14),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  'Havuzda',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: cs.primary,
+                                  ),
+                                ),
+                              )
+                            else
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: Colors.teal.withOpacity(0.16),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  p.kura ?? '',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.teal.shade800,
+                                  ),
+                                ),
+                              ),
+                            const SizedBox(width: 4),
                             IconButton(
                               visualDensity: VisualDensity.compact,
                               constraints: const BoxConstraints.tightFor(width: 28, height: 28),
                               padding: EdgeInsets.zero,
+                              tooltip: 'Sporcuyu Düzenle',
                               icon: Icon(Icons.edit_outlined, size: 16, color: cs.primary),
                               onPressed: () {
                                 if (p.inPool && poolIdx >= 0) {
@@ -2895,14 +3108,17 @@ class _PlayersTabState extends State<PlayersTab> {
                                 }
                               },
                             ),
-                            if (p.inPool && poolIdx >= 0)
+                            if (p.inPool && poolIdx >= 0) ...[
+                              const SizedBox(width: 2),
                               IconButton(
                                 visualDensity: VisualDensity.compact,
                                 constraints: const BoxConstraints.tightFor(width: 28, height: 28),
                                 padding: EdgeInsets.zero,
+                                tooltip: 'Havuzdan Çıkar',
                                 icon: const Icon(Icons.close_rounded, size: 16, color: Colors.redAccent),
                                 onPressed: () => _confirmRemovePoolItemAt(poolIdx),
                               ),
+                            ],
                           ],
                         ),
                       );
@@ -2967,7 +3183,7 @@ class _PlayersTabState extends State<PlayersTab> {
                   child: Text(
                     '1. Seri Başı',
                     style: TextStyle(
-                      fontSize: 10.5,
+                      fontSize: 11,
                       fontWeight: FontWeight.bold,
                       color: Colors.amber.shade900,
                     ),
@@ -2984,7 +3200,7 @@ class _PlayersTabState extends State<PlayersTab> {
                   child: Text(
                     '2. Seri Başı',
                     style: TextStyle(
-                      fontSize: 10.5,
+                      fontSize: 11,
                       fontWeight: FontWeight.bold,
                       color: Colors.blueGrey.shade800,
                     ),
@@ -2997,7 +3213,7 @@ class _PlayersTabState extends State<PlayersTab> {
               if (slot.kulup.trim().isNotEmpty) 'Kulüp: ${slot.kulup.trim()}',
               if (slot.antrenor.trim().isNotEmpty) 'Antrenör: ${slot.antrenor.trim()}',
             ].join(' • ').isEmpty
-                ? 'Düzenlemek için kalem simgesine dokunun'
+                ? 'Düzenlemek için sağdaki kalem simgesine tıklayın'
                 : [
                     if (slot.kulup.trim().isNotEmpty) 'Kulüp: ${slot.kulup.trim()}',
                     if (slot.antrenor.trim().isNotEmpty) 'Antrenör: ${slot.antrenor.trim()}',
@@ -3030,85 +3246,76 @@ class _PlayersTabState extends State<PlayersTab> {
       elevation: 0,
       color: cs.surfaceContainerHighest.withOpacity(0.32),
       child: Padding(
-        padding: const EdgeInsets.all(10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        padding: const EdgeInsets.all(12),
+        child: Row(
           children: [
-            Row(
-              children: [
-                CircleAvatar(
-                  radius: 17,
-                  backgroundColor: hasTeam
-                      ? const Color(0xFF00ACC1).withOpacity(0.16)
-                      : cs.surfaceContainerHigh,
-                  foregroundColor: hasTeam
-                      ? const Color(0xFF00838F)
-                      : cs.onSurfaceVariant,
-                  child: Text(
-                    slot.kura,
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        hasTeam ? schoolTitle : 'Okul Takımı Tanımlanmadı (${slot.kura})',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                          color: hasTeam ? null : cs.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Sporcular (${activePlayers.length}/8): ${activePlayers.isEmpty ? 'Henüz eklenmedi' : activePlayers.join(', ')}',
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                      if (coachStr.isNotEmpty)
-                        Text(
-                          'Antrenör / İdareci: $coachStr',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            color: cs.primary,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
+            CircleAvatar(
+              backgroundColor: hasTeam
+                  ? const Color(0xFF00ACC1).withOpacity(0.16)
+                  : cs.surfaceContainerHigh,
+              foregroundColor: hasTeam
+                  ? const Color(0xFF00838F)
+                  : cs.onSurfaceVariant,
+              child: Text(
+                slot.kura,
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+              ),
             ),
-            const SizedBox(height: 6),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                OutlinedButton.icon(
-                  onPressed: () => _openAddOrEditTeamDialog(initialCode: slot.kura),
-                  icon: Icon(
-                    hasTeam ? Icons.edit_outlined : Icons.person_add_alt_1_outlined,
-                    size: 17,
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    hasTeam ? schoolTitle : 'Okul Takımı Tanımlanmadı (${slot.kura})',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                      color: hasTeam ? null : cs.onSurfaceVariant,
+                    ),
                   ),
-                  label: Text(hasTeam ? 'Düzenle' : 'Kadro Gir'),
-                ),
-                if (hasTeam) ...[
-                  const SizedBox(width: 6),
-                  IconButton(
-                    tooltip: 'Takımı Temizle',
-                    icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
-                    onPressed: () => _confirmClearTeam(slot.kura),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Sporcular (${activePlayers.length}/8): ${activePlayers.isEmpty ? 'Henüz eklenmedi' : activePlayers.join(', ')}',
+                    style: const TextStyle(fontSize: 12.5),
                   ),
+                  if (coachStr.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      'Antrenör / İdareci: $coachStr',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: cs.primary,
+                      ),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
+            OutlinedButton.icon(
+              onPressed: () => _openAddOrEditTeamDialog(initialCode: slot.kura),
+              icon: Icon(
+                hasTeam ? Icons.edit_outlined : Icons.person_add_alt_1_outlined,
+                size: 18,
+              ),
+              label: Text(hasTeam ? 'Düzenle' : 'Takım / Kadro Gir'),
+            ),
+            if (hasTeam) ...[
+              const SizedBox(width: 6),
+              IconButton(
+                tooltip: 'Takımı Temizle',
+                icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
+                onPressed: () => _confirmClearTeam(slot.kura),
+              ),
+            ],
           ],
         ),
       ),
     );
   }
 }
+
 
 class _SchoolTeamEditDialog extends StatefulWidget {
   final Tournament tournament;
@@ -3223,29 +3430,24 @@ class _SchoolTeamEditDialogState extends State<_SchoolTeamEditDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final mq = MediaQuery.of(context);
-    final isMobile = mq.size.width < 600;
-    final dlgW = (mq.size.width - (isMobile ? 20 : 48)).clamp(290.0, 540.0);
-
     return AlertDialog(
-      insetPadding: EdgeInsets.symmetric(horizontal: isMobile ? 10 : 24, vertical: 14),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       title: Row(
         children: [
           const Icon(Icons.school_rounded, color: Color(0xFF1976D2)),
-          const SizedBox(width: 8),
+          const SizedBox(width: 10),
           Expanded(
             child: Text(
               widget.initialCode == null
                   ? 'Takım Ekle'
                   : '$_selectedSlot — Takım ve Kadro',
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
             ),
           ),
         ],
       ),
       content: SizedBox(
-        width: dlgW,
+        width: 540,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -3273,7 +3475,7 @@ class _SchoolTeamEditDialogState extends State<_SchoolTeamEditDialog> {
                   if (v != null) _loadSlot(v);
                 },
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               TextField(
                 inputFormatters: [TrUpperCaseFormatter()],
                 controller: _schoolCtrl,
@@ -3282,16 +3484,16 @@ class _SchoolTeamEditDialogState extends State<_SchoolTeamEditDialog> {
                 textInputAction: TextInputAction.next,
                 onSubmitted: (_) => _playerFocuses[0].requestFocus(),
                 decoration: const InputDecoration(
-                  labelText: 'Takım / Okul Adı ve İli',
+                  labelText: 'Takım / Okul Adı ve İli (örn. TOPHANE MTAL)',
                   prefixIcon: Icon(Icons.account_balance_outlined),
                   border: OutlineInputBorder(),
                   isDense: true,
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
               const Text(
                 'Takım Sporcuları (En Fazla 8 Sporcu)',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
               ),
               const SizedBox(height: 8),
               for (int row = 0; row < 4; row++) ...[
@@ -3337,9 +3539,10 @@ class _SchoolTeamEditDialogState extends State<_SchoolTeamEditDialog> {
                 ),
                 const SizedBox(height: 8),
               ],
+              const SizedBox(height: 4),
               const Text(
                 'Antrenör / İdareci Bilgileri',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
               ),
               const SizedBox(height: 8),
               Row(
@@ -3352,7 +3555,8 @@ class _SchoolTeamEditDialogState extends State<_SchoolTeamEditDialog> {
                       textInputAction: TextInputAction.next,
                       onSubmitted: (_) => _coachFocuses[1].requestFocus(),
                       decoration: const InputDecoration(
-                        labelText: '1. Antrenör',
+                        labelText: '1. Antrenör / İdareci',
+                        prefixIcon: Icon(Icons.sports_outlined),
                         border: OutlineInputBorder(),
                         isDense: true,
                       ),
@@ -3367,7 +3571,8 @@ class _SchoolTeamEditDialogState extends State<_SchoolTeamEditDialog> {
                       textInputAction: TextInputAction.done,
                       onSubmitted: (_) => _submit(defer: true),
                       decoration: const InputDecoration(
-                        labelText: '2. Antrenör',
+                        labelText: '2. Antrenör / İdareci',
+                        prefixIcon: Icon(Icons.badge_outlined),
                         border: OutlineInputBorder(),
                         isDense: true,
                       ),

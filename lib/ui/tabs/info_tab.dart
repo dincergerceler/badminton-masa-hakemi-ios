@@ -1,10 +1,10 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import '../../core/badminton_core.dart';
 import '../../core/school_sports_mode.dart';
 import '../../core/group_16_support.dart';
 import '../../core/pdf_service.dart';
 import '../../core/tr_upper_formatter.dart';
+import '../ui_template_shell.dart';
 
 class InfoTab extends StatefulWidget {
   final Tournament tournament;
@@ -62,21 +62,13 @@ class _InfoTabState extends State<InfoTab> {
     }
   }
 
-  String _applyFieldCasing(String raw) {
-    return Platform.isIOS
-        ? formatTextForPlatform(raw.trim())
-        : trUpper(raw.trim());
-  }
-
   void _syncFromModel() {
     const defaultKapsam = 'TÜRKİYE BADMİNTON FEDERASYONU';
     final i = widget.tournament.info;
     if ((i['kapsam'] ?? '').trim().isEmpty) {
       i['kapsam'] = defaultKapsam;
     }
-    _kapsamCtrl.text = Platform.isIOS
-        ? formatTextForPlatform(i['kapsam'] ?? defaultKapsam)
-        : (i['kapsam'] ?? defaultKapsam);
+    _kapsamCtrl.text = i['kapsam'] ?? defaultKapsam;
 
     final defaultAd = widget.mode.defaultTournamentName;
     final currentAd = (i['ad'] ?? '').trim();
@@ -86,27 +78,23 @@ class _InfoTabState extends State<InfoTab> {
                 currentAd == 'OKUL SPORLARI LİGİ'))) {
       i['ad'] = defaultAd;
     }
-    _adCtrl.text = Platform.isIOS
-        ? formatTextForPlatform(i['ad'] ?? '')
-        : (i['ad'] ?? '');
+    _adCtrl.text = i['ad'] ?? '';
     _tarihCtrl.text = i['tarih'] ?? '';
-    _yerCtrl.text = Platform.isIOS
-        ? formatTextForPlatform(i['yer'] ?? '')
-        : (i['yer'] ?? '');
-    _bashakemCtrl.text = Platform.isIOS
-        ? formatTextForPlatform(i['bashakem'] ?? '')
-        : (i['bashakem'] ?? '');
+    _yerCtrl.text = i['yer'] ?? '';
+    _bashakemCtrl.text = i['bashakem'] ?? '';
   }
 
   Map<String, String> _currentSharedInfoMap() => {
-        'kapsam': _applyFieldCasing(_kapsamCtrl.text),
-        'ad': _applyFieldCasing(_adCtrl.text),
+        'kapsam': trUpper(_kapsamCtrl.text.trim()),
+        'ad': trUpper(_adCtrl.text.trim()),
         'tarih': trUpper(_tarihCtrl.text.trim()),
-        'yer': _applyFieldCasing(_yerCtrl.text),
-        'bashakem': _applyFieldCasing(_bashakemCtrl.text),
+        'yer': trUpper(_yerCtrl.text.trim()),
+        'bashakem': trUpper(_bashakemCtrl.text.trim()),
       };
 
-  void _syncToModelWithoutRebuild() {
+  /// Kullanici "Bilgileri Kaydet"e basmadan baska kategoriye gecse bile
+  /// yazilanlarin silinmemesi icin her degisiklikte tum kategorilere anlik isler.
+  void _syncToModelLive({bool notifyParent = true}) {
     final shared = _currentSharedInfoMap();
     widget.tournament.info.addAll(shared);
     if (widget.allTournaments != null) {
@@ -114,11 +102,9 @@ class _InfoTabState extends State<InfoTab> {
         item.info.addAll(shared);
       }
     }
-  }
-
-  void _syncToModelLive() {
-    _syncToModelWithoutRebuild();
-    widget.onChanged();
+    if (notifyParent && mounted) {
+      widget.onChanged();
+    }
   }
 
   void _saveInfo({bool showFeedback = true}) {
@@ -172,13 +158,13 @@ class _InfoTabState extends State<InfoTab> {
 
     final sampleInfo = widget.tournament.info;
     final kurumCtrl = TextEditingController(
-      text: _applyFieldCasing('BURSA GENÇLİK VE SPOR İL MÜDÜRLÜĞÜNE'),
+      text: 'BURSA GENÇLİK VE SPOR İL MÜDÜRLÜĞÜNE',
     );
     final girisCtrl = TextEditingController(
-      text: _applyFieldCasing(PdfService.buildOfficialIntroSentence(sampleInfo)),
+      text: PdfService.buildOfficialIntroSentence(sampleInfo),
     );
     final bashakemCtrl = TextEditingController(
-      text: _applyFieldCasing((sampleInfo['bashakem'] ?? '').trim()),
+      text: (sampleInfo['bashakem'] ?? '').trim(),
     );
 
     final Map<String, List<List<String>>> working = {
@@ -192,17 +178,11 @@ class _InfoTabState extends State<InfoTab> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDlg) {
-          final mq = MediaQuery.of(ctx);
-          final isMobile = mq.size.width < 680;
-          final dlgW = (mq.size.width - (isMobile ? 20 : 48)).clamp(290.0, 740.0);
-          final dlgH = (mq.size.height - (isMobile ? 150 : 180)).clamp(320.0, 560.0);
-
           return AlertDialog(
-            insetPadding: EdgeInsets.symmetric(horizontal: isMobile ? 10 : 24, vertical: 14),
-            title: const Text('Müsabaka Sonuç Listesi', style: TextStyle(fontSize: 16)),
+            title: const Text('Müsabaka Sonuç Listesi — Düzenle ve Yazdır'),
             content: SizedBox(
-              width: dlgW,
-              height: dlgH,
+              width: 740,
+              height: 560,
               child: ListView(
                 children: [
                   Card(
@@ -212,26 +192,23 @@ class _InfoTabState extends State<InfoTab> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 4,
-                            alignment: WrapAlignment.spaceBetween,
-                            crossAxisAlignment: WrapCrossAlignment.center,
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               const Text(
-                                'Üst Turnuva Bilgileri',
+                                'Üst Turnuva Bilgileri ve Başlık Metni',
                                 style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                               ),
                               TextButton.icon(
                                 onPressed: () {
                                   setDlg(() {
-                                    kurumCtrl.text = _applyFieldCasing('BURSA GENÇLİK VE SPOR İL MÜDÜRLÜĞÜNE');
-                                    girisCtrl.text = _applyFieldCasing(PdfService.buildOfficialIntroSentence(sampleInfo));
-                                    bashakemCtrl.text = _applyFieldCasing((sampleInfo['bashakem'] ?? '').trim());
+                                    kurumCtrl.text = 'BURSA GENÇLİK VE SPOR İL MÜDÜRLÜĞÜNE';
+                                    girisCtrl.text = PdfService.buildOfficialIntroSentence(sampleInfo);
+                                    bashakemCtrl.text = (sampleInfo['bashakem'] ?? '').trim();
                                   });
                                 },
                                 icon: const Icon(Icons.auto_fix_high, size: 16),
-                                label: const Text('Künyeden Doldur'),
+                                label: const Text('Künyeden Otomatik Doldur'),
                               ),
                             ],
                           ),
@@ -240,13 +217,13 @@ class _InfoTabState extends State<InfoTab> {
                             controller: kurumCtrl,
                             inputFormatters: [TrUpperCaseFormatter()],
                             decoration: const InputDecoration(
-                              labelText: 'Üst Kurum Başlığı',
+                              labelText: 'Üst Kurum Başlığı (Örn: BURSA GENÇLİK VE SPOR İL MÜDÜRLÜĞÜNE)',
                               isDense: true,
                             ),
                           ),
                           const SizedBox(height: 8),
                           TextField(
-                            inputFormatters: [TrUpperCaseFormatter()],
+                inputFormatters: [TrUpperCaseFormatter()],
                             controller: girisCtrl,
                             maxLines: 2,
                             decoration: const InputDecoration(
@@ -267,6 +244,11 @@ class _InfoTabState extends State<InfoTab> {
                       ),
                     ),
                   ),
+                  const Text(
+                    'Netleşen sonuçlar otomatik listelenir. Elle düzeltmek, eklemek veya çıkarmak istediğiniz satırları doğrudan düzenleyebilirsiniz.',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  const SizedBox(height: 10),
                   for (final cat in orderedKeys) ...[
                     Card(
                       margin: const EdgeInsets.only(bottom: 10),
@@ -275,18 +257,14 @@ class _InfoTabState extends State<InfoTab> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 4,
-                              alignment: WrapAlignment.spaceBetween,
-                              crossAxisAlignment: WrapCrossAlignment.center,
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 Text(
                                   cat,
                                   style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                                 ),
                                 Row(
-                                  mainAxisSize: MainAxisSize.min,
                                   children: [
                                     TextButton.icon(
                                       onPressed: () {
@@ -297,7 +275,7 @@ class _InfoTabState extends State<InfoTab> {
                                         });
                                       },
                                       icon: const Icon(Icons.refresh, size: 16),
-                                      label: const Text('Otomatik'),
+                                      label: const Text('Otomatik Al'),
                                     ),
                                     TextButton.icon(
                                       onPressed: () {
@@ -307,7 +285,7 @@ class _InfoTabState extends State<InfoTab> {
                                         });
                                       },
                                       icon: const Icon(Icons.add, size: 16),
-                                      label: const Text('Ekle'),
+                                      label: const Text('Satır Ekle'),
                                     ),
                                   ],
                                 ),
@@ -320,7 +298,7 @@ class _InfoTabState extends State<InfoTab> {
                                 child: Row(
                                   children: [
                                     SizedBox(
-                                      width: 54,
+                                      width: 66,
                                       child: TextFormField(
                                         initialValue: working[cat]![i][0],
                                         textAlign: TextAlign.center,
@@ -329,24 +307,24 @@ class _InfoTabState extends State<InfoTab> {
                                           labelText: 'Sıra',
                                           isDense: true,
                                         ),
-                                        onChanged: (v) => working[cat]![i][0] = _applyFieldCasing(v),
+                                        onChanged: (v) => working[cat]![i][0] = trUpper(v),
                                       ),
                                     ),
-                                    const SizedBox(width: 6),
+                                    const SizedBox(width: 8),
                                     Expanded(
                                       child: TextFormField(
                                         initialValue: working[cat]![i][1],
                                         inputFormatters: [TrUpperCaseFormatter()],
                                         decoration: InputDecoration(
-                                          labelText: widget.mode.isTeamMode ? 'Okul / Takım' : 'Sporcu / Kulüp',
+                                          labelText: widget.mode.isTeamMode ? 'Okul / Takım Adı' : 'Sporcu / Kulüp',
                                           isDense: true,
                                         ),
-                                        onChanged: (v) => working[cat]![i][1] = _applyFieldCasing(v),
+                                        onChanged: (v) => working[cat]![i][1] = trUpper(v),
                                       ),
                                     ),
                                     IconButton(
                                       tooltip: 'Satırı Sil',
-                                      icon: const Icon(Icons.delete_outline, color: Colors.red, size: 20),
+                                      icon: const Icon(Icons.delete_outline, color: Colors.red),
                                       onPressed: () {
                                         setDlg(() => working[cat]!.removeAt(i));
                                       },
@@ -370,9 +348,9 @@ class _InfoTabState extends State<InfoTab> {
               FilledButton.icon(
                 onPressed: () {
                   final customHeader = {
-                    'kapsam': _applyFieldCasing(kurumCtrl.text),
+                    'kapsam': trUpper(kurumCtrl.text.trim()),
                     'giris': girisCtrl.text.trim(),
-                    'bashakem': _applyFieldCasing(bashakemCtrl.text),
+                    'bashakem': trUpper(bashakemCtrl.text.trim()),
                   };
                   Navigator.pop(ctx);
                   PdfService.previewAllResults(
@@ -401,6 +379,8 @@ class _InfoTabState extends State<InfoTab> {
   String _formatSelectedDates(Set<DateTime> selected) {
     if (selected.isEmpty) return '';
     final sorted = selected.toList()..sort();
+    // Tek blok halinde ardisik gunler secildiyse "GG.AA.YYYY - GG.AA.YYYY" seklinde yaz,
+    // aksi halde secili tum gunleri sirasiyla virgulle ayirarak yaz.
     bool consecutive = true;
     for (int i = 1; i < sorted.length; i++) {
       if (sorted[i].difference(sorted[i - 1]).inDays != 1) {
@@ -454,17 +434,18 @@ class _InfoTabState extends State<InfoTab> {
           final now = DateTime.now();
 
           return Dialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
             clipBehavior: Clip.antiAlias,
-            insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+            insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 460, maxHeight: 560),
+              constraints: const BoxConstraints(maxWidth: 480, maxHeight: 580),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  // Ust Gradyan Baslik Bandi
                   Container(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+                    padding: const EdgeInsets.fromLTRB(20, 16, 18, 16),
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         begin: Alignment.topLeft,
@@ -482,12 +463,27 @@ class _InfoTabState extends State<InfoTab> {
                     ),
                     child: Row(
                       children: [
-                        Icon(
-                          Icons.calendar_month_rounded,
-                          color: isDark ? cs.primary : Colors.white,
-                          size: 24,
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: isDark
+                                ? cs.primary.withOpacity(0.22)
+                                : Colors.white.withOpacity(0.22),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: isDark
+                                  ? cs.primary.withOpacity(0.45)
+                                  : Colors.white.withOpacity(0.35),
+                            ),
+                          ),
+                          child: Icon(
+                            Icons.calendar_month_rounded,
+                            color: isDark ? cs.primary : Colors.white,
+                            size: 24,
+                          ),
                         ),
-                        const SizedBox(width: 10),
+                        const SizedBox(width: 12),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -496,14 +492,17 @@ class _InfoTabState extends State<InfoTab> {
                                 'Maç Günlerini Seçin',
                                 style: TextStyle(
                                   fontWeight: FontWeight.w900,
-                                  fontSize: 16,
+                                  fontSize: 17.5,
                                   color: isDark ? cs.onSurface : Colors.white,
                                 ),
                               ),
+                              const SizedBox(height: 2),
                               Text(
-                                'Birden fazla gün işaretleyebilirsiniz',
+                                'MÜSABAKA TARİHLERİNİ SEÇMEK İÇİN TIKLAYINIZ',
                                 style: TextStyle(
                                   fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0.4,
                                   color: isDark
                                       ? cs.onSurfaceVariant
                                       : Colors.white.withOpacity(0.92),
@@ -513,55 +512,83 @@ class _InfoTabState extends State<InfoTab> {
                           ),
                         ),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
                           decoration: BoxDecoration(
-                            color: isDark ? cs.primary.withOpacity(0.22) : Colors.white,
+                            color: isDark
+                                ? cs.primary.withOpacity(0.22)
+                                : Colors.white,
                             borderRadius: BorderRadius.circular(20),
                           ),
                           child: Text(
                             '${selectedDates.length} Gün',
                             style: TextStyle(
                               fontWeight: FontWeight.w900,
-                              fontSize: 11.5,
-                              color: cs.primary,
+                              fontSize: 12,
+                              color: isDark ? cs.primary : cs.primary,
                             ),
                           ),
                         ),
                       ],
                     ),
                   ),
+                  // Kaydirilabilir Takvim Govdesi
                   Flexible(
                     child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+                      padding: const EdgeInsets.fromLTRB(18, 14, 18, 12),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          // Ay ve Yil Gezinme Kontrolu
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                             decoration: BoxDecoration(
                               color: cs.surfaceContainerHighest.withOpacity(0.45),
-                              borderRadius: BorderRadius.circular(16),
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(
+                                color: cs.outlineVariant.withOpacity(0.45),
+                              ),
                             ),
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                IconButton(
+                                IconButton.filledTonal(
+                                  tooltip: 'Önceki Ay',
                                   onPressed: () => setDlg(() {
                                     displayMonth = DateTime(displayMonth.year, displayMonth.month - 1, 1);
                                   }),
                                   icon: const Icon(Icons.chevron_left_rounded),
                                 ),
                                 InkWell(
+                                  borderRadius: BorderRadius.circular(12),
                                   onTap: () => setDlg(() {
                                     displayMonth = DateTime(now.year, now.month, 1);
                                   }),
-                                  child: Text(
-                                    '${monthNames[displayMonth.month - 1]} ${displayMonth.year}',
-                                    style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14.5),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                    child: Column(
+                                      children: [
+                                        Text(
+                                          '${monthNames[displayMonth.month - 1]} ${displayMonth.year}',
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w900,
+                                            fontSize: 15.5,
+                                            letterSpacing: 0.7,
+                                          ),
+                                        ),
+                                        Text(
+                                          'Bu aya dönmek için dokunun',
+                                          style: TextStyle(
+                                            fontSize: 10,
+                                            color: cs.onSurfaceVariant,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
-                                IconButton(
+                                IconButton.filledTonal(
+                                  tooltip: 'Sonraki Ay',
                                   onPressed: () => setDlg(() {
                                     displayMonth = DateTime(displayMonth.year, displayMonth.month + 1, 1);
                                   }),
@@ -570,34 +597,43 @@ class _InfoTabState extends State<InfoTab> {
                               ],
                             ),
                           ),
-                          const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              for (int wd = 0; wd < 7; wd++)
-                                Expanded(
-                                  child: Center(
-                                    child: Text(
-                                      weekDays[wd],
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w900,
-                                        color: wd >= 5 ? cs.primary : cs.onSurfaceVariant,
+                          const SizedBox(height: 10),
+                          // Haftanin Gunleri Basliklari
+                          Container(
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            decoration: BoxDecoration(
+                              color: cs.surfaceContainerHighest.withOpacity(0.25),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Row(
+                              children: [
+                                for (int wd = 0; wd < 7; wd++)
+                                  Expanded(
+                                    child: Center(
+                                      child: Text(
+                                        weekDays[wd],
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w900,
+                                          color: wd >= 5 ? cs.primary : cs.onSurfaceVariant,
+                                        ),
                                       ),
                                     ),
                                   ),
-                                ),
-                            ],
+                              ],
+                            ),
                           ),
-                          const SizedBox(height: 6),
+                          const SizedBox(height: 8),
+                          // Takvim Gun Izgarasi
                           GridView.builder(
                             shrinkWrap: true,
                             physics: const NeverScrollableScrollPhysics(),
                             itemCount: totalCells,
                             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                               crossAxisCount: 7,
-                              mainAxisSpacing: 5,
-                              crossAxisSpacing: 5,
-                              childAspectRatio: 1.05,
+                              mainAxisSpacing: 6,
+                              crossAxisSpacing: 6,
+                              childAspectRatio: 1.12,
                             ),
                             itemBuilder: (_, cellIdx) {
                               final dayNum = cellIdx - leadingEmpty + 1;
@@ -609,16 +645,20 @@ class _InfoTabState extends State<InfoTab> {
                               final isToday = now.year == cellDate.year &&
                                   now.month == cellDate.month &&
                                   now.day == cellDate.day;
+                              final isWeekend = cellDate.weekday == DateTime.saturday ||
+                                  cellDate.weekday == DateTime.sunday;
 
                               return Material(
                                 color: isSelected
                                     ? cs.primary
                                     : (isToday
                                         ? cs.primaryContainer.withOpacity(0.55)
-                                        : cs.surfaceContainerHighest.withOpacity(0.28)),
-                                borderRadius: BorderRadius.circular(12),
+                                        : (isWeekend
+                                            ? cs.surfaceContainerHighest.withOpacity(0.45)
+                                            : cs.surfaceContainerHighest.withOpacity(0.24))),
+                                borderRadius: BorderRadius.circular(14),
+                                clipBehavior: Clip.antiAlias,
                                 child: InkWell(
-                                  borderRadius: BorderRadius.circular(12),
                                   onTap: () => setDlg(() {
                                     if (isSelected) {
                                       selectedDates.remove(cellDate);
@@ -626,16 +666,55 @@ class _InfoTabState extends State<InfoTab> {
                                       selectedDates.add(cellDate);
                                     }
                                   }),
-                                  child: Center(
-                                    child: Text(
-                                      '$dayNum',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w900,
-                                        fontSize: 13,
+                                  child: Container(
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(
                                         color: isSelected
-                                            ? cs.onPrimary
-                                            : (isToday ? cs.primary : cs.onSurface),
+                                            ? cs.primary
+                                            : (isToday
+                                                ? cs.primary
+                                                : cs.outlineVariant.withOpacity(0.45)),
+                                        width: (isSelected || isToday) ? 1.6 : 1,
                                       ),
+                                    ),
+                                    child: Column(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        Text(
+                                          '$dayNum',
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w900,
+                                            fontSize: 13.5,
+                                            color: isSelected
+                                                ? cs.onPrimary
+                                                : (isToday
+                                                    ? cs.primary
+                                                    : (isWeekend ? cs.primary.withOpacity(0.85) : cs.onSurface)),
+                                          ),
+                                        ),
+                                        if (isSelected)
+                                          Container(
+                                            margin: const EdgeInsets.only(top: 2),
+                                            width: 6,
+                                            height: 6,
+                                            decoration: BoxDecoration(
+                                              shape: BoxShape.circle,
+                                              color: cs.onPrimary,
+                                            ),
+                                          )
+                                        else if (isToday)
+                                          Container(
+                                            margin: const EdgeInsets.only(top: 2),
+                                            width: 5,
+                                            height: 5,
+                                            decoration: BoxDecoration(
+                                              shape: BoxShape.circle,
+                                              color: cs.primary,
+                                            ),
+                                          ),
+                                      ],
                                     ),
                                   ),
                                 ),
@@ -647,8 +726,9 @@ class _InfoTabState extends State<InfoTab> {
                     ),
                   ),
                   const Divider(height: 1),
+                  // Alt Aksiyon Cubugu
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
+                    padding: const EdgeInsets.fromLTRB(18, 10, 18, 14),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [
@@ -660,7 +740,7 @@ class _InfoTabState extends State<InfoTab> {
                         FilledButton.icon(
                           onPressed: () => Navigator.pop(ctx, true),
                           icon: const Icon(Icons.check_rounded, size: 18),
-                          label: const Text('Tarihi İşle'),
+                          label: const Text('Tarih Kutusuna İşle'),
                         ),
                       ],
                     ),
@@ -684,7 +764,7 @@ class _InfoTabState extends State<InfoTab> {
 
   @override
   void dispose() {
-    _syncToModelLive();
+    _syncToModelLive(notifyParent: false);
     _kapsamCtrl.dispose();
     _adCtrl.dispose();
     _tarihCtrl.dispose();
@@ -693,245 +773,482 @@ class _InfoTabState extends State<InfoTab> {
     super.dispose();
   }
 
+  Widget _buildDargSectionBanner({
+    required UiTemplateSpec spec,
+    required IconData icon,
+    required Color iconBg,
+    required Color iconFg,
+    required Color borderColor,
+    required String title,
+    required String subtitle,
+    Widget? trailing,
+  }) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      decoration: BoxDecoration(
+        color: spec.subPanelColor,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(spec.cardRadius)),
+        border: Border(
+          bottom: BorderSide(color: spec.borderColor),
+        ),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: iconBg,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: borderColor),
+            ),
+            child: Icon(icon, size: 19, color: iconFg),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 14.5,
+                    color: spec.textPrimaryColor,
+                  ),
+                ),
+                Text(
+                  subtitle,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: spec.textMutedColor,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (trailing != null) trailing,
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDargCard({
+    required UiTemplateSpec spec,
+    required Widget header,
+    required Widget body,
+  }) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(spec.cardRadius),
+        border: Border.all(color: spec.borderColor, width: 1.2),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(spec.forceDark ? 0.25 : 0.035),
+            blurRadius: 10,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Material(
+        color: spec.surfaceColor,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(spec.cardRadius),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            header,
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: body,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = widget.tournament;
-    final isMobile = MediaQuery.of(context).size.width < 600;
+    final spec = AppUiTemplates.active;
+    final isDarg = spec.id != 'classic';
+
+    final kunyeBody = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (!isDarg) ...[
+          Text(
+            'Turnuva Künyesi',
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 12),
+        ],
+        TextField(
+          inputFormatters: [TrUpperCaseFormatter()],
+          controller: _kapsamCtrl,
+          onChanged: (_) => _syncToModelLive(),
+          decoration: const InputDecoration(
+            labelText: 'Federasyon / Kapsam',
+            prefixIcon: Icon(Icons.account_balance_rounded, size: 19),
+          ),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          inputFormatters: [TrUpperCaseFormatter()],
+          controller: _adCtrl,
+          onChanged: (_) => _syncToModelLive(),
+          decoration: const InputDecoration(
+            labelText: 'Turnuva Adı',
+            prefixIcon: Icon(Icons.emoji_events_rounded, size: 19),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                inputFormatters: [TrUpperCaseFormatter()],
+                controller: _tarihCtrl,
+                readOnly: true,
+                onTap: _openMultiDateCalendarDialog,
+                decoration: InputDecoration(
+                  labelText: 'Tarih (Birden Fazla Gün Seç)',
+                  hintText: 'Takvimi açmak için tıklayın',
+                  prefixIcon: const Icon(Icons.calendar_month_rounded),
+                  suffixIcon: IconButton(
+                    tooltip: 'Tarihleri Temizle',
+                    icon: const Icon(Icons.clear_rounded, size: 18),
+                    onPressed: () {
+                      setState(() => _tarihCtrl.clear());
+                      _saveInfo(showFeedback: false);
+                    },
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: TextField(
+                inputFormatters: [TrUpperCaseFormatter()],
+                controller: _bashakemCtrl,
+                onChanged: (_) => _syncToModelLive(),
+                decoration: const InputDecoration(
+                  labelText: 'Başhakem',
+                  prefixIcon: Icon(Icons.gavel_rounded, size: 19),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          inputFormatters: [TrUpperCaseFormatter()],
+          controller: _yerCtrl,
+          onChanged: (_) => _syncToModelLive(),
+          decoration: const InputDecoration(
+            labelText: 'Spor Salonu / Yer',
+            prefixIcon: Icon(Icons.location_on_rounded, size: 19),
+          ),
+        ),
+        const SizedBox(height: 14),
+        Wrap(
+          spacing: 10,
+          runSpacing: 8,
+          alignment: WrapAlignment.spaceBetween,
+          children: [
+            if (widget.allTournaments != null || widget.onOpenAllResults != null)
+              FilledButton.icon(
+                style: isDarg
+                    ? FilledButton.styleFrom(
+                        backgroundColor: spec.primaryColor,
+                        foregroundColor: Colors.white,
+                      )
+                    : null,
+                onPressed: widget.allTournaments != null
+                    ? _openEditableResultsDialog
+                    : widget.onOpenAllResults,
+                icon: const Icon(Icons.emoji_events_outlined),
+                label: const Text('Müsabaka Sonuç Listesi'),
+              ),
+            FilledButton.icon(
+              style: isDarg
+                  ? FilledButton.styleFrom(
+                      backgroundColor: spec.primaryButtonBg,
+                      foregroundColor: spec.primaryButtonFg,
+                    )
+                  : null,
+              onPressed: _saveInfo,
+              icon: const Icon(Icons.save),
+              label: const Text('Bilgileri Kaydet'),
+            ),
+          ],
+        ),
+      ],
+    );
+
+    final structureBody = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (!isDarg) ...[
+          Text(
+            'Grup ve Eleme Yapısı (${t.category})',
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 8),
+        ],
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: isDarg ? spec.softTintBg : Colors.transparent,
+            borderRadius: BorderRadius.circular(12),
+            border: isDarg
+                ? Border.all(color: spec.softTintBorder)
+                : null,
+          ),
+          child: Row(
+            children: [
+              Icon(
+                Icons.info_outline_rounded,
+                size: 18,
+                color: isDarg ? spec.secondaryButtonFg : Theme.of(context).colorScheme.primary,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  t.structureText(),
+                  style: TextStyle(
+                    fontWeight: isDarg ? FontWeight.w700 : FontWeight.w500,
+                    color: isDarg ? spec.secondaryButtonFg : null,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        Wrap(
+          spacing: 16,
+          runSpacing: 12,
+          children: [
+            SizedBox(
+              width: 235,
+              child: DropdownButtonFormField<int>(
+                value: t.nGroups.clamp(kMinGroups, Group16Support.maxGroups),
+                decoration: const InputDecoration(labelText: 'Turnuva / Grup Yapısı'),
+                items: [
+                  for (int g = kMinGroups; g <= Group16Support.maxGroups; g++)
+                    DropdownMenuItem(
+                      value: g,
+                      child: Text(Group16Support.rangeLabel(g)),
+                    ),
+                ],
+                onChanged: (v) {
+                  if (v != null) _changeConfig(v, t.groupSize);
+                },
+              ),
+            ),
+            Builder(
+              builder: (ctx) {
+                final bool isSchool = widget.mode.isTeamMode;
+                final int minVal = isSchool ? 1 : kMinSize;
+                final int maxVal = isSchool ? 8 : kMaxSize;
+                final int safeVal = t.groupSize.clamp(minVal, maxVal);
+                return SizedBox(
+                  width: 210,
+                  child: DropdownButtonFormField<int>(
+                    value: safeVal,
+                    decoration: InputDecoration(
+                      labelText: isSchool
+                          ? 'Grup Başı Takım'
+                          : (t.isDoubles ? 'Grup Başı Çift Sporcu' : 'Grup Başı Sporcu'),
+                    ),
+                    items: [
+                      for (int s = minVal; s <= maxVal; s++)
+                        DropdownMenuItem(
+                          value: s,
+                          child: Text(
+                            isSchool
+                                ? '$s Takım'
+                                : (t.isDoubles ? '$s Çift Sporcu' : '$s Sporcu'),
+                          ),
+                        ),
+                    ],
+                    onChanged: (v) {
+                      if (v != null) _changeConfig(t.nGroups, v);
+                    },
+                  ),
+                );
+              },
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        const Divider(),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          activeColor: isDarg ? spec.primaryButtonBg : null,
+          value: t.sharedThirds,
+          title: Text(
+            '3./4.lük Maçı Yerine İki Üçüncülük (3. / 3.) Belirle',
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              color: isDarg ? spec.textPrimaryColor : null,
+            ),
+          ),
+          subtitle: Text(
+            t.isLeague
+                ? (widget.mode.isTeamMode
+                    ? 'Açıkken lig sıralamasındaki 3. ve 4. okul takımı ortak 3. kabul edilir ve ikisi de 3. bronz madalya alır.'
+                    : 'Açıkken lig sıralamasındaki 3. ve 4. sporcu ortak 3. kabul edilir ve ikisi de 3. bronz madalya alır.')
+                : (widget.mode.isTeamMode
+                    ? 'Açıkken yarı finalde elenen iki okul takımı da ortak 3. kabul edilir ve ikisi de 3. bronz madalya alır.'
+                    : 'Açıkken yarı finalde elenen iki sporcu da ortak 3. kabul edilir ve ikisi de 3. bronz madalya alır.'),
+            style: TextStyle(color: isDarg ? spec.textMutedColor : null),
+          ),
+          onChanged: (v) {
+            final rosterSnapshot = [
+              for (final p in t.players)
+                PlayerEntry(
+                  kura: p.kura,
+                  ad: p.ad,
+                  kulup: p.kulup,
+                  antrenor: p.antrenor,
+                ),
+            ];
+            t.setConfig(t.nGroups, t.groupSize, newSharedThirds: v, clearMatches: false);
+            final byCode = {for (final p in rosterSnapshot) p.kura: p};
+            for (final slot in t.players) {
+              final prev = byCode[slot.kura];
+              if (prev != null) {
+                slot.ad = prev.ad;
+                slot.kulup = prev.kulup;
+                slot.antrenor = prev.antrenor;
+              }
+            }
+            widget.onChanged();
+            setState(() {});
+          },
+        ),
+      ],
+    );
+
+    final backupBody = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (!isDarg) ...[
+          Text(
+            'Yedekleme (Save) ve Sıfırlama',
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 6),
+        ],
+        Text(
+          'Tüm kategoriler, sporcu havuzları, maç skorları ve hakem bilgilerini tek bir yedek dosyasına kaydedebilir, geri yükleyebilir veya yeni turnuva için sıfırlayabilirsiniz.',
+          style: TextStyle(
+            fontSize: 12.5,
+            color: isDarg ? spec.textMutedColor : Theme.of(context).textTheme.bodySmall?.color,
+          ),
+        ),
+        const SizedBox(height: 14),
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            if (widget.onExportBackup != null)
+              FilledButton.icon(
+                style: isDarg
+                    ? FilledButton.styleFrom(
+                        backgroundColor: spec.primaryButtonBg,
+                        foregroundColor: spec.primaryButtonFg,
+                      )
+                    : null,
+                onPressed: widget.onExportBackup,
+                icon: const Icon(Icons.save_alt),
+                label: const Text('Tüm Ayarları Kaydet (Save)'),
+              ),
+            if (widget.onImportBackup != null)
+              OutlinedButton.icon(
+                style: isDarg
+                    ? OutlinedButton.styleFrom(
+                        foregroundColor: spec.secondaryButtonFg,
+                        side: BorderSide(color: spec.softTintBorder, width: 1.3),
+                        backgroundColor: spec.softTintBg,
+                      )
+                    : null,
+                onPressed: widget.onImportBackup,
+                icon: const Icon(Icons.file_open_outlined),
+                label: const Text('Yedek Dosyası Yükle'),
+              ),
+            if (widget.onResetAll != null)
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.red.shade700,
+                  side: BorderSide(color: Colors.red.shade400),
+                ),
+                onPressed: widget.onResetAll,
+                icon: const Icon(Icons.delete_forever_outlined),
+                label: const Text('Tüm Bilgileri Sıfırla'),
+              ),
+          ],
+        ),
+      ],
+    );
 
     return ListView(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(16),
       children: [
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Turnuva Künyesi', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
-                const SizedBox(height: 12),
-                TextField(
-                  inputFormatters: [TrUpperCaseFormatter()],
-                  controller: _kapsamCtrl,
-                  onChanged: (_) => _syncToModelWithoutRebuild(),
-                  decoration: const InputDecoration(labelText: 'Federasyon / Kapsam'),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  inputFormatters: [TrUpperCaseFormatter()],
-                  controller: _adCtrl,
-                  onChanged: (_) => _syncToModelWithoutRebuild(),
-                  decoration: const InputDecoration(labelText: 'Turnuva Adı'),
-                ),
-                const SizedBox(height: 10),
-                if (isMobile) ...[
-                  TextField(
-                    inputFormatters: [TrUpperCaseFormatter()],
-                    controller: _tarihCtrl,
-                    readOnly: true,
-                    onTap: _openMultiDateCalendarDialog,
-                    decoration: InputDecoration(
-                      labelText: 'Tarih (Maç Günlerini Seç)',
-                      hintText: 'Takvimi açmak için dokunun',
-                      prefixIcon: const Icon(Icons.calendar_month_rounded),
-                      suffixIcon: IconButton(
-                        tooltip: 'Tarihleri Temizle',
-                        icon: const Icon(Icons.clear_rounded, size: 18),
-                        onPressed: () {
-                          setState(() => _tarihCtrl.clear());
-                          _saveInfo(showFeedback: false);
-                        },
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    inputFormatters: [TrUpperCaseFormatter()],
-                    controller: _bashakemCtrl,
-                    onChanged: (_) => _syncToModelWithoutRebuild(),
-                    decoration: const InputDecoration(labelText: 'Başhakem'),
-                  ),
-                ] else
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          inputFormatters: [TrUpperCaseFormatter()],
-                          controller: _tarihCtrl,
-                          readOnly: true,
-                          onTap: _openMultiDateCalendarDialog,
-                          decoration: InputDecoration(
-                            labelText: 'Tarih (Birden Fazla Gün Seç)',
-                            hintText: 'Takvimi açmak için tıklayın',
-                            prefixIcon: const Icon(Icons.calendar_month_rounded),
-                            suffixIcon: IconButton(
-                              tooltip: 'Tarihleri Temizle',
-                              icon: const Icon(Icons.clear_rounded, size: 18),
-                              onPressed: () {
-                                setState(() => _tarihCtrl.clear());
-                                _saveInfo(showFeedback: false);
-                              },
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TextField(
-                          inputFormatters: [TrUpperCaseFormatter()],
-                          controller: _bashakemCtrl,
-                          onChanged: (_) => _syncToModelWithoutRebuild(),
-                          decoration: const InputDecoration(labelText: 'Başhakem'),
-                        ),
-                      ),
-                    ],
-                  ),
-                const SizedBox(height: 10),
-                TextField(
-                  inputFormatters: [TrUpperCaseFormatter()],
-                  controller: _yerCtrl,
-                  onChanged: (_) => _syncToModelWithoutRebuild(),
-                  decoration: const InputDecoration(labelText: 'Spor Salonu / Yer'),
-                ),
-                const SizedBox(height: 14),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 8,
-                  alignment: WrapAlignment.spaceBetween,
-                  children: [
-                    if (widget.allTournaments != null || widget.onOpenAllResults != null)
-                      FilledButton.icon(
-                        onPressed: widget.allTournaments != null
-                            ? _openEditableResultsDialog
-                            : widget.onOpenAllResults,
-                        icon: const Icon(Icons.emoji_events_outlined),
-                        label: const Text('Müsabaka Sonuç Listesi'),
-                      ),
-                    FilledButton.icon(
-                      onPressed: _saveInfo,
-                      icon: const Icon(Icons.save),
-                      label: const Text('Bilgileri Kaydet'),
-                    ),
-                  ],
-                ),
-              ],
+        if (isDarg)
+          _buildDargCard(
+            spec: spec,
+            header: _buildDargSectionBanner(
+              spec: spec,
+              icon: Icons.assignment_turned_in_rounded,
+              iconBg: spec.softTintBg,
+              iconFg: spec.primaryButtonBg,
+              borderColor: spec.softTintBorder,
+              title: 'Turnuva Künyesi',
+              subtitle: 'Federasyon, turnuva adı, tarih, başhakem ve salon bilgileri',
             ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Grup ve Eleme Yapısı (${t.category})', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
-                const SizedBox(height: 8),
-                Text(t.structureText(), style: Theme.of(context).textTheme.bodyMedium),
-                const SizedBox(height: 16),
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 12,
-                  children: [
-                    SizedBox(
-                      width: isMobile ? double.infinity : 225,
-                      child: DropdownButtonFormField<int>(
-                        value: t.nGroups.clamp(kMinGroups, Group16Support.maxGroups),
-                        decoration: const InputDecoration(labelText: 'Turnuva / Grup Yapısı'),
-                        items: [
-                          for (int g = kMinGroups; g <= Group16Support.maxGroups; g++)
-                            DropdownMenuItem(
-                              value: g,
-                              child: Text(Group16Support.rangeLabel(g)),
-                            ),
-                        ],
-                        onChanged: (v) {
-                          if (v != null) _changeConfig(v, t.groupSize);
-                        },
-                      ),
-                    ),
-                    Builder(
-                      builder: (ctx) {
-                        final bool isSchool = widget.mode.isTeamMode;
-                        final int minVal = isSchool ? 1 : kMinSize;
-                        final int maxVal = isSchool ? 8 : kMaxSize;
-                        final int safeVal = t.groupSize.clamp(minVal, maxVal);
-                        return SizedBox(
-                          width: isMobile ? double.infinity : 195,
-                          child: DropdownButtonFormField<int>(
-                            value: safeVal,
-                            decoration: InputDecoration(
-                              labelText: isSchool
-                                  ? 'Grup Başı Takım'
-                                  : (t.isDoubles ? 'Grup Başı Çift Sporcu' : 'Grup Başı Sporcu'),
-                            ),
-                            items: [
-                              for (int s = minVal; s <= maxVal; s++)
-                                DropdownMenuItem(
-                                  value: s,
-                                  child: Text(
-                                    isSchool
-                                        ? '$s Takım'
-                                        : (t.isDoubles ? '$s Çift Sporcu' : '$s Sporcu'),
-                                  ),
-                                ),
-                            ],
-                            onChanged: (v) {
-                              if (v != null) _changeConfig(t.nGroups, v);
-                            },
-                          ),
-                        );
-                      },
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                const Divider(),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  value: t.sharedThirds,
-                  title: const Text('3./4.lük Maçı Yerine İki Üçüncülük (3. / 3.) Belirle'),
-                  subtitle: Text(
-                    t.isLeague
-                        ? (widget.mode.isTeamMode
-                            ? 'Açıkken lig sıralamasındaki 3. ve 4. okul takımı ortak 3. kabul edilir.'
-                            : 'Açıkken lig sıralamasındaki 3. ve 4. sporcu ortak 3. kabul edilir.')
-                        : (widget.mode.isTeamMode
-                            ? 'Açıkken yarı finalde elenen iki okul takımı da ortak 3. kabul edilir.'
-                            : 'Açıkken yarı finalde elenen iki sporcu da ortak 3. kabul edilir.'),
-                  ),
-                  onChanged: (v) {
-                    final rosterSnapshot = [
-                      for (final p in t.players)
-                        PlayerEntry(
-                          kura: p.kura,
-                          ad: p.ad,
-                          kulup: p.kulup,
-                          antrenor: p.antrenor,
-                        ),
-                    ];
-                    t.setConfig(t.nGroups, t.groupSize, newSharedThirds: v, clearMatches: false);
-                    final byCode = {for (final p in rosterSnapshot) p.kura: p};
-                    for (final slot in t.players) {
-                      final prev = byCode[slot.kura];
-                      if (prev != null) {
-                        slot.ad = prev.ad;
-                        slot.kulup = prev.kulup;
-                        slot.antrenor = prev.antrenor;
-                      }
-                    }
-                    widget.onChanged();
-                    setState(() {});
-                  },
-                ),
-              ],
-            ),
-          ),
-        ),
-        if (widget.mode.isTeamMode) ...[
-          const SizedBox(height: 12),
+            body: kunyeBody,
+          )
+        else
           Card(
             child: Padding(
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.all(16),
+              child: kunyeBody,
+            ),
+          ),
+        const SizedBox(height: 14),
+        if (isDarg)
+          _buildDargCard(
+            spec: spec,
+            header: _buildDargSectionBanner(
+              spec: spec,
+              icon: Icons.account_tree_rounded,
+              iconBg: spec.softTintBg,
+              iconFg: spec.primaryButtonBg,
+              borderColor: spec.softTintBorder,
+              title: 'Grup ve Eleme Yapısı (${t.category})',
+              subtitle: 'Grup sayısı, sporcu/takım kapasitesi ve üçüncülük kuralı',
+            ),
+            body: structureBody,
+          )
+        else
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: structureBody,
+            ),
+          ),
+        if (widget.mode.isTeamMode) ...[
+          const SizedBox(height: 14),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
               child: Builder(
                 builder: (ctx) {
                   final bool is21 = (t.info['okul_set_sayisi'] ?? widget.mode.defaultSetPoints).trim() == '21';
@@ -946,8 +1263,8 @@ class _InfoTabState extends State<InfoTab> {
                     ),
                     subtitle: Text(
                       is21
-                          ? 'Alt maç setleri 21 sayı üzerinden (2 sayı fark, maks. 30) değerlendirilir.'
-                          : 'Alt maç setleri 15 sayı üzerinden (2 sayı fark, maks. 21) değerlendirilir.',
+                          ? '${widget.mode == TournamentMode.anadoluYildizlarLigi ? 'Anadolu Yıldızlar Ligi' : 'Okul Sporları'} alt maç setleri 21 sayı üzerinden (2 sayı fark, maks. 30) değerlendirilir. 15 sayı için modu kapatın.'
+                          : '${widget.mode == TournamentMode.anadoluYildizlarLigi ? 'Anadolu Yıldızlar Ligi' : 'Okul Sporları'} alt maç setleri 15 sayı üzerinden (2 sayı fark, maks. 21) değerlendirilir. 21 sayı için modu açın.',
                     ),
                     onChanged: (v) {
                       final nextVal = v ? '21' : '15';
@@ -968,55 +1285,28 @@ class _InfoTabState extends State<InfoTab> {
             ),
           ),
         ],
-        const SizedBox(height: 12),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Yedekleme (Save) ve Sıfırlama',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Tüm kategoriler, sporcu havuzları, maç skorları ve hakem bilgilerini tek bir yedek dosyasına kaydedebilir, geri yükleyebilir veya yeni turnuva için sıfırlayabilirsiniz.',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-                const SizedBox(height: 14),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: [
-                    if (widget.onExportBackup != null)
-                      FilledButton.icon(
-                        onPressed: widget.onExportBackup,
-                        icon: const Icon(Icons.save_alt),
-                        label: const Text('Tüm Ayarları Kaydet (Save)'),
-                      ),
-                    if (widget.onImportBackup != null)
-                      OutlinedButton.icon(
-                        onPressed: widget.onImportBackup,
-                        icon: const Icon(Icons.file_open_outlined),
-                        label: const Text('Yedek Dosyası Yükle'),
-                      ),
-                    if (widget.onResetAll != null)
-                      OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.red.shade700,
-                          side: BorderSide(color: Colors.red.shade400),
-                        ),
-                        onPressed: widget.onResetAll,
-                        icon: const Icon(Icons.delete_forever_outlined),
-                        label: const Text('Tüm Bilgileri Sıfırla'),
-                      ),
-                  ],
-                ),
-              ],
+        const SizedBox(height: 14),
+        if (isDarg)
+          _buildDargCard(
+            spec: spec,
+            header: _buildDargSectionBanner(
+              spec: spec,
+              icon: Icons.backup_rounded,
+              iconBg: spec.softTintBg,
+              iconFg: spec.primaryButtonBg,
+              borderColor: spec.softTintBorder,
+              title: 'Yedekleme (Save) ve Sıfırlama',
+              subtitle: 'Tam yedek alma, yedek geri yükleme ve turnuva sıfırlama',
+            ),
+            body: backupBody,
+          )
+        else
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: backupBody,
             ),
           ),
-        ),
       ],
     );
   }

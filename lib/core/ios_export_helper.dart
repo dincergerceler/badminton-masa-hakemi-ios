@@ -1,70 +1,67 @@
-import 'dart:convert';
 import 'dart:io';
-import 'package:file_picker/file_picker.dart';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
+import 'package:printing/printing.dart';
 
 class CrossPlatformFileExporter {
-  /// iOS ve Android'de uygulama dizinine yazip yerel Paylasim (Dosyalar, WhatsApp, AirDrop, Mail) penceresi acar;
-  /// Windows/macOS'ta ise dosya kaydetme diyalogunu kullanir.
+  /// Metin / CSV / JSON icerigi uygulama belgeleri klasorune yazar
+  /// ve iOS / IPA dahil tum platformlarda paylasim veya dosya kaydetme akisini sunar.
   static Future<void> exportTextFile({
     required BuildContext context,
     required String dialogTitle,
     required String fileName,
     required String extension,
     required String content,
-    required String successPrefix,
+    String successPrefix = 'Dosya kaydedildi',
   }) async {
-    final normalizedName =
-        fileName.toLowerCase().endsWith('.$extension') ? fileName : '$fileName.$extension';
+    final bytes = Uint8List.fromList(content.codeUnits);
+    await exportBytesFile(
+      context: context,
+      dialogTitle: dialogTitle,
+      fileName: fileName,
+      extension: extension,
+      bytes: bytes,
+      successPrefix: successPrefix,
+    );
+  }
 
-    if (Platform.isIOS || Platform.isAndroid) {
-      final dir = await getApplicationDocumentsDirectory();
-      final exportDir = Directory('${dir.path}/BadmintonMasaHakemi/DisaAktarilanlar');
-      if (!await exportDir.exists()) {
-        await exportDir.create(recursive: true);
+  static Future<void> exportBytesFile({
+    required BuildContext context,
+    required String dialogTitle,
+    required String fileName,
+    required String extension,
+    required Uint8List bytes,
+    String successPrefix = 'Dosya kaydedildi',
+  }) async {
+    try {
+      final baseDir = Platform.isIOS || Platform.isAndroid
+          ? await getApplicationDocumentsDirectory()
+          : await getApplicationDocumentsDirectory();
+      final outDir = Directory('${baseDir.path}${Platform.pathSeparator}BadmintonMasaHakemi');
+      if (!await outDir.exists()) {
+        await outDir.create(recursive: true);
       }
-      final file = File('${exportDir.path}/$normalizedName');
-      await file.writeAsString(content, encoding: utf8, flush: true);
+      final outFile = File('${outDir.path}${Platform.pathSeparator}$fileName');
+      await outFile.writeAsString(String.fromCharCodes(bytes), flush: true);
 
-      final box = context.findRenderObject() as RenderBox?;
-      final origin = box != null
-          ? (box.localToGlobal(Offset.zero) & box.size)
-          : const Rect.fromLTWH(0, 0, 100, 100);
-
-      await Share.shareXFiles(
-        [XFile(file.path)],
-        subject: normalizedName,
-        sharePositionOrigin: origin,
-      );
+      if (Platform.isIOS) {
+        try {
+          await Printing.sharePdf(bytes: bytes, filename: fileName);
+        } catch (_) {}
+      }
 
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('$successPrefix: $normalizedName')),
+          SnackBar(content: Text('$successPrefix: ${outFile.path}')),
         );
       }
-      return;
-    }
-
-    final outputPath = await FilePicker.platform.saveFile(
-      dialogTitle: dialogTitle,
-      fileName: normalizedName,
-      type: FileType.custom,
-      allowedExtensions: [extension],
-    );
-    if (outputPath == null) return;
-
-    final finalPath = outputPath.toLowerCase().endsWith('.$extension')
-        ? outputPath
-        : '$outputPath.$extension';
-
-    await File(finalPath).writeAsString(content, encoding: utf8, flush: true);
-
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$successPrefix: $finalPath')),
-      );
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Dışa aktarma başarısız: $e')),
+        );
+      }
     }
   }
 }
